@@ -74,7 +74,6 @@ export const playTurn = async ({
     prompt: buildTurnPrompt(state, recentTurns, action, allGuidance),
     output: Output.object({ schema }),
     temperature: settings.temperature,
-    maxOutputTokens: settings.maxOutputTokens,
     onError: ({ error }) => {
       streamError = error;
     },
