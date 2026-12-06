@@ -5,7 +5,9 @@ import type {
   GameSummary,
   TurnProgress,
   TurnRecord,
+  ViewedTurn,
 } from "@shared/game";
+import { toViewedTurn } from "@shared/game";
 import { newId } from "@shared/world";
 import { and, asc, desc, eq, gt, max, sql } from "drizzle-orm";
 import { getDb } from "./db";
@@ -18,6 +20,48 @@ import { getWorld } from "./worlds";
 
 type GameRow = typeof games.$inferSelect;
 type TurnRow = typeof turns.$inferSelect;
+/** The database, or a transaction on it */
+type Queryable = Pick<ReturnType<typeof getDb>, "select">;
+
+const assertTurnNumber = (turnNumber: number, lowest: 0 | 1): void => {
+  if (!Number.isInteger(turnNumber) || turnNumber < lowest) {
+    throw new Error(`Turn numbers start at ${String(lowest)}`);
+  }
+};
+
+/** The current turn's number, or 0 before the first turn */
+const currentTurnNumber = (gameId: string, db: Queryable = getDb()): number =>
+  db
+    .select({ turnNumber: max(turns.turnNumber) })
+    .from(turns)
+    .where(eq(turns.gameId, gameId))
+    .get()?.turnNumber ?? 0;
+
+/** The playthrough as it stood after the given turn, or its starting state for turn 0 */
+const stateAfterTurn = (
+  gameId: string,
+  turnNumber: number,
+  db: Queryable = getDb(),
+): GameState => {
+  const turn = db
+    .select({ stateAfter: turns.stateAfter })
+    .from(turns)
+    .where(and(eq(turns.gameId, gameId), eq(turns.turnNumber, turnNumber)))
+    .get();
+  const state =
+    turn?.stateAfter ??
+    db
+      .select({ initialState: games.initialState })
+      .from(games)
+      .where(eq(games.id, gameId))
+      .get()?.initialState;
+
+  if (!state) {
+    throw new Error("Playthrough not found");
+  }
+
+  return state;
+};
 
 const toTurn = (row: TurnRow): TurnRecord => ({
   id: row.id,
@@ -37,7 +81,7 @@ const toTurn = (row: TurnRow): TurnRecord => ({
   createdAt: row.createdAt.getTime(),
 });
 
-const turnCounts = () =>
+const currentTurnNumbers = () =>
   new Map(
     getDb()
       .select({ gameId: turns.gameId, count: max(turns.turnNumber) })
@@ -54,17 +98,13 @@ const toSummary = (row: GameRow, turnCount: number): GameSummary => ({
   playerName: row.playerName,
   status: row.status,
   turnCount,
-  // A viewed turn at or past the current turn means "follow the current turn"
-  viewedTurn:
-    row.viewedTurn !== null && row.viewedTurn < turnCount
-      ? row.viewedTurn
-      : null,
+  viewedTurn: toViewedTurn(row.viewedTurn, turnCount),
   createdAt: row.createdAt.getTime(),
   updatedAt: row.updatedAt.getTime(),
 });
 
 export const listGames = (): GameSummary[] => {
-  const counts = turnCounts();
+  const counts = currentTurnNumbers();
 
   return getDb()
     .select()
@@ -94,6 +134,7 @@ export const getGame = (id: string): GameDetail => {
 
   return {
     ...toSummary(row, turnRows.length),
+    initialState: row.initialState,
     state,
     turns: turnRows.map(toTurn),
   };
@@ -161,41 +202,30 @@ export const removeGame = (id: string): void => {
 };
 
 /**
- * Deletes every turn after the given one in one transaction, takes the status
- * from that turn's snapshot and clears the viewed turn. Turn 0 deletes every
- * turn. The current turn, or one past it, changes nothing.
+ * Deletes every turn after the given one, takes the status from that turn's
+ * snapshot and clears the viewed turn. Turn 0 deletes every turn. The current
+ * turn, or one past it, changes nothing. Run it inside a transaction.
  */
-const deleteTurnsAfter = (gameId: string, turnNumber: number): void => {
-  getDb().transaction((tx) => {
-    const current = tx
-      .select({ turnNumber: max(turns.turnNumber) })
-      .from(turns)
-      .where(eq(turns.gameId, gameId))
-      .get();
+const deleteTurnsAfter = (
+  tx: Queryable & Pick<ReturnType<typeof getDb>, "delete" | "update">,
+  gameId: string,
+  turnNumber: number,
+): void => {
+  if (turnNumber >= currentTurnNumber(gameId, tx)) {
+    return;
+  }
 
-    if (turnNumber >= (current?.turnNumber ?? 0)) {
-      return;
-    }
+  tx.delete(turns)
+    .where(and(eq(turns.gameId, gameId), gt(turns.turnNumber, turnNumber)))
+    .run();
 
-    tx.delete(turns)
-      .where(and(eq(turns.gameId, gameId), gt(turns.turnNumber, turnNumber)))
-      .run();
-
-    const game = tx.select().from(games).where(eq(games.id, gameId)).get();
-    const turn = tx
-      .select({ stateAfter: turns.stateAfter })
-      .from(turns)
-      .where(and(eq(turns.gameId, gameId), eq(turns.turnNumber, turnNumber)))
-      .get();
-    const state = turn?.stateAfter ?? game?.initialState;
-
-    if (state) {
-      tx.update(games)
-        .set({ status: state.status, viewedTurn: null })
-        .where(eq(games.id, gameId))
-        .run();
-    }
-  });
+  tx.update(games)
+    .set({
+      status: stateAfterTurn(gameId, turnNumber, tx).status,
+      viewedTurn: null,
+    })
+    .where(eq(games.id, gameId))
+    .run();
 };
 
 /** Games currently generating a turn, to reject double submissions */
@@ -212,28 +242,31 @@ export const takeTurn = async (
   busy.add(input.gameId);
 
   try {
-    if (input.loadFromTurn !== undefined) {
-      if (!Number.isInteger(input.loadFromTurn) || input.loadFromTurn < 0) {
-        throw new Error("Turn numbers start at 0");
-      }
+    const game = getGame(input.gameId);
+    // Regenerate turn plays from the turn it loads from, and only deletes the
+    // later turns once the new turn is saved, so a failure loses nothing
+    let loadFrom = game.turns.length;
 
-      deleteTurnsAfter(input.gameId, input.loadFromTurn);
+    if (input.loadFromTurn !== undefined) {
+      assertTurnNumber(input.loadFromTurn, 0);
+      loadFrom = Math.min(input.loadFromTurn, loadFrom);
     }
 
-    const game = getGame(input.gameId);
+    const earlierTurns = game.turns.slice(0, loadFrom);
+    const startState = earlierTurns.at(-1)?.stateAfter ?? game.initialState;
 
-    if (game.state.status !== "active") {
+    if (startState.status !== "active") {
       throw new Error("This playthrough has ended");
     }
 
     const settings = getSettings();
-    const turnNumber = game.turns.length + 1;
-    const unsummarized = game.turns.filter(
-      (turn) => turn.turnNumber > game.state.summarizedThrough,
+    const turnNumber = loadFrom + 1;
+    const unsummarized = earlierTurns.filter(
+      (turn) => turn.turnNumber > startState.summarizedThrough,
     );
 
     const { state, turn } = await playTurn({
-      state: game.state,
+      state: startState,
       recentTurns: unsummarized,
       turnNumber,
       action: input.action,
@@ -262,6 +295,7 @@ export const takeTurn = async (
     const db = getDb();
 
     db.transaction((tx) => {
+      deleteTurnsAfter(tx, input.gameId, loadFrom);
       tx.insert(turns)
         .values({
           id: newId(),
@@ -291,11 +325,10 @@ export const loadFromTurn = (
   gameId: string,
   turnNumber: number,
 ): GameDetail => {
-  if (!Number.isInteger(turnNumber) || turnNumber < 1) {
-    throw new Error("Turn numbers start at 1");
-  }
-
-  deleteTurnsAfter(gameId, turnNumber);
+  assertTurnNumber(turnNumber, 1);
+  getDb().transaction((tx) => {
+    deleteTurnsAfter(tx, gameId, turnNumber);
+  });
 
   return getGame(gameId);
 };
@@ -303,28 +336,17 @@ export const loadFromTurn = (
 /** Saves the turn being read. Null, or the current turn, follows the current turn. */
 export const setViewedTurn = (
   gameId: string,
-  turnNumber: number | null,
+  turnNumber: ViewedTurn,
 ): GameDetail => {
-  if (
-    turnNumber !== null &&
-    (!Number.isInteger(turnNumber) || turnNumber < 1)
-  ) {
-    throw new Error("Turn numbers start at 1");
+  if (turnNumber !== null) {
+    assertTurnNumber(turnNumber, 1);
   }
 
-  const db = getDb();
-  const current = db
-    .select({ turnNumber: max(turns.turnNumber) })
-    .from(turns)
-    .where(eq(turns.gameId, gameId))
-    .get();
-  const viewedTurn =
-    turnNumber !== null && turnNumber < (current?.turnNumber ?? 0)
-      ? turnNumber
-      : null;
+  const viewedTurn = toViewedTurn(turnNumber, currentTurnNumber(gameId));
 
   // Keeps updated-at as it is, so reading back doesn't reorder the Library
-  db.update(games)
+  getDb()
+    .update(games)
     .set({ viewedTurn, updatedAt: sql`${games.updatedAt}` })
     .where(eq(games.id, gameId))
     .run();

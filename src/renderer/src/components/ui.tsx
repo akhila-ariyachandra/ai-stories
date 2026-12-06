@@ -275,20 +275,23 @@ type ConfirmPayload = {
   title: string;
   description: string;
   confirmLabel: string;
+  /** What confirming does, shown to an agent that must ask the person first */
+  agentConfirm: string;
 };
 
-const destructiveConfirm = createConfirm<ConfirmPayload>();
-
-export const confirmDestructive = (payload: ConfirmPayload): Promise<boolean> =>
-  destructiveConfirm(payload);
+export const confirmDestructive = createConfirm<ConfirmPayload>();
 
 export const confirmDelete = (
-  payload: Omit<ConfirmPayload, "confirmLabel">,
+  payload: Omit<ConfirmPayload, "confirmLabel" | "agentConfirm">,
 ): Promise<boolean> =>
-  destructiveConfirm({ ...payload, confirmLabel: "Delete forever" });
+  confirmDestructive({
+    ...payload,
+    confirmLabel: "Delete forever",
+    agentConfirm: "Permanently deletes it. This can't be undone.",
+  });
 
 export const ConfirmHost = () => (
-  <AlertDialog controller={destructiveConfirm.controller}>
+  <AlertDialog controller={confirmDestructive.controller}>
     <AlertDialogBackdrop />
     <AlertDialogContent<ConfirmPayload>>
       {(state) => (
@@ -302,7 +305,7 @@ export const ConfirmHost = () => (
             <AlertDialogClose
               data-variant="destructive"
               value="confirm"
-              data-agent-confirm="Permanently deletes it. This can't be undone."
+              data-agent-confirm={state.payload?.agentConfirm}
             >
               {state.payload?.confirmLabel}
             </AlertDialogClose>

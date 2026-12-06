@@ -1,5 +1,5 @@
 import { CHANNELS, type StartGameInput, type TurnInput } from "@shared/api";
-import type { Settings } from "@shared/game";
+import type { Settings, ViewedTurn } from "@shared/game";
 import type { World } from "@shared/world";
 import { ipcMain } from "electron";
 import {
@@ -62,7 +62,7 @@ export const registerIpc = (): void => {
   );
   ipcMain.handle(
     CHANNELS.gamesSetViewedTurn,
-    (_, gameId: string, turnNumber: number | null) =>
+    (_, gameId: string, turnNumber: ViewedTurn) =>
       setViewedTurn(gameId, turnNumber),
   );
   ipcMain.handle(

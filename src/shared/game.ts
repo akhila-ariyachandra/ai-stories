@@ -63,6 +63,21 @@ export type TurnRecord = {
   createdAt: number;
 };
 
+/**
+ * The turn being read, or null to follow the current turn, so a new turn
+ * always comes into view. A turn at or past the current turn follows it too.
+ */
+export type ViewedTurn = number | null;
+
+/** Applies the rule that a viewed turn at or past the current turn follows the current turn */
+export const toViewedTurn = (
+  turnNumber: ViewedTurn,
+  currentTurn: number,
+): ViewedTurn =>
+  turnNumber !== null && turnNumber >= 1 && turnNumber < currentTurn
+    ? turnNumber
+    : null;
+
 export type GameSummary = {
   id: string;
   worldId: string | null;
@@ -70,13 +85,15 @@ export type GameSummary = {
   playerName: string;
   status: GameStatus;
   turnCount: number;
-  /** The turn being read, or null to follow the current turn */
-  viewedTurn: number | null;
+  viewedTurn: ViewedTurn;
   createdAt: number;
   updatedAt: number;
 };
 
 export type GameDetail = GameSummary & {
+  /** The playthrough as it stood before turn 1 */
+  initialState: GameState;
+  /** The playthrough as it stands after the current turn */
   state: GameState;
   turns: TurnRecord[];
 };

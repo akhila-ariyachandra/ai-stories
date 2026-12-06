@@ -3,6 +3,7 @@ import type {
   GameSummary,
   Settings,
   TurnProgress,
+  ViewedTurn,
   WorldDetail,
   WorldSummary,
 } from "./game";
@@ -47,10 +48,10 @@ export type Api = {
     turn: (input: TurnInput) => Promise<GameDetail>;
     /** Makes an earlier turn the current turn by permanently deleting every turn after it */
     loadFromTurn: (gameId: string, turnNumber: number) => Promise<GameDetail>;
-    /** Saves the turn being read, or null to follow the current turn */
+    /** Saves the viewed turn */
     setViewedTurn: (
       gameId: string,
-      turnNumber: number | null,
+      turnNumber: ViewedTurn,
     ) => Promise<GameDetail>;
     setTracked: (
       gameId: string,

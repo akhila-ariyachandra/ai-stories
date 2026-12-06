@@ -121,7 +121,7 @@ test("an agent can edit sections, save, and delete only with approval", async ()
   });
 });
 
-test("the editor calls a run through the world a playthrough", async () => {
+test("the world editor says playthrough, never game", async () => {
   mockApi({ worlds: { list: () => Promise.resolve([]) } });
   renderWithApp(<Editor worldId="world-1" initial={world} />);
 

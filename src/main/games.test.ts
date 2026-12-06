@@ -5,7 +5,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { getDb, openDatabase, setDb } from "./db";
 import { games, turns } from "./db/schema";
 import { makeState } from "./engine/test-state";
-import type { playTurn } from "./engine/turn";
+import { playTurn } from "./engine/turn";
 import {
   getGame,
   listGames,
@@ -187,6 +187,36 @@ test("taking a turn can first load from an earlier turn, so the current turn can
     "Replayed 3",
   ]);
   expect(detail.state.summary).toBe("played 3 from after 2");
+});
+
+test("a failed regenerate leaves the playthrough untouched", async () => {
+  const id = seedPlaythrough(["active", "active", "active"], 1);
+  const before = getGame(id);
+
+  vi.mocked(playTurn).mockRejectedValueOnce(new Error("The model is offline"));
+
+  await expect(
+    takeTurn(
+      { gameId: id, action: "Action 3", guidance: "", loadFromTurn: 1 },
+      () => undefined,
+    ),
+  ).rejects.toThrow("The model is offline");
+  expect(getGame(id)).toEqual(before);
+});
+
+test("regenerating plays from the snapshot of the turn it loads from, with only the turns up to it", async () => {
+  const id = seedPlaythrough(["active", "active", "active"]);
+
+  await takeTurn(
+    { gameId: id, action: "Action 2", guidance: "", loadFromTurn: 1 },
+    () => undefined,
+  );
+
+  const played = vi.mocked(playTurn).mock.lastCall?.[0];
+
+  expect(played?.turnNumber).toBe(2);
+  expect(played?.state.summary).toBe("after 1");
+  expect(played?.recentTurns.map((turn) => turn.turnNumber)).toEqual([1]);
 });
 
 test("set viewed turn saves the turn being read", () => {

@@ -1,6 +1,6 @@
 import type { GameDetail, GameState, TurnProgress } from "@shared/game";
 import { emptyTrackedItem, emptyWorld } from "@shared/world";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { beforeEach, expect, test, vi } from "vitest";
 import { mockApi, renderWithApp } from "../test/render";
@@ -41,6 +41,7 @@ const game: GameDetail = {
   createdAt: 0,
   updatedAt: 0,
   viewedTurn: null,
+  initialState: { ...state, tracked: { hp: "15" } },
   state,
   turns: [
     {
@@ -127,7 +128,7 @@ const pressed = async (label: string) => {
   expect(result.ok, result.error?.message).toBe(true);
 };
 
-test("one turn shows at a time, and an agent can step through the turns", async () => {
+test("one turn shows at a time, and an agent can move to the previous, next and current turn", async () => {
   const world = { ...state.world, background: "An island at dawn." };
 
   mockApi();
@@ -337,6 +338,32 @@ test("an agent can go to a turn by number, and turns outside the story are refus
   }
 });
 
+test("a turn number typed outside the story is refused, and the field resets to the viewed turn", async () => {
+  const setViewedTurn = vi.fn(() => new Promise<GameDetail>(() => undefined));
+
+  mockApi({ games: { setViewedTurn } });
+  renderWithApp(<PlayView game={{ ...threeTurns, viewedTurn: 2 }} />);
+
+  const field = screen.getByRole("textbox", { name: "Go to turn" });
+
+  for (const outside of ["9", "0"]) {
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: outside } });
+    fireEvent.keyDown(field, { key: "Enter" });
+
+    await waitFor(() => {
+      expect((field as HTMLInputElement).value).toBe("2");
+    });
+    expect(screen.getByText("Turn 2 of 3")).toBeTruthy();
+    expect(screen.getByText("Waves crash.")).toBeTruthy();
+  }
+  expect(setViewedTurn).not.toHaveBeenCalled();
+
+  fireEvent.change(field, { target: { value: "1" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  await screen.findByText("Turn 1 of 3");
+});
+
 const loadFrom = async (title: string) => {
   const opened = await agent.act({
     steps: [{ ref: "Load from this turn", action: "press" }],
@@ -542,11 +569,11 @@ test("an agent can act, follow a suggestion, direct the story and regenerate", a
     });
   });
 
-  const retried = await agent.act({
+  const regenerated = await agent.act({
     steps: [{ ref: "Regenerate turn", action: "press" }],
   });
 
-  expect(retried.ok, retried.error?.message).toBe(true);
+  expect(regenerated.ok, regenerated.error?.message).toBe(true);
   await waitFor(() => {
     expect(turn).toHaveBeenLastCalledWith({
       gameId: "game-1",
@@ -563,11 +590,11 @@ test("on turn 1, regenerating plays turn 1 again from the start", async () => {
   mockApi({ games: { turn } });
   renderWithApp(<PlayView game={firstTurnOnly} />);
 
-  const retried = await agent.act({
+  const regenerated = await agent.act({
     steps: [{ ref: "Regenerate turn", action: "press" }],
   });
 
-  expect(retried.ok, retried.error?.message).toBe(true);
+  expect(regenerated.ok, regenerated.error?.message).toBe(true);
   await waitFor(() => {
     expect(turn).toHaveBeenLastCalledWith({
       gameId: "game-1",
@@ -578,7 +605,7 @@ test("on turn 1, regenerating plays turn 1 again from the start", async () => {
   });
 });
 
-test("while regenerating, the new turn's page replaces the old one with navigation locked, and a failure reloads the playthrough", async () => {
+test("while regenerating, the new turn's page replaces the old one with navigation locked, and a failure brings the old one back", async () => {
   let fail: (error: Error) => void = () => undefined;
   const turn = vi.fn(
     () =>
@@ -586,15 +613,14 @@ test("while regenerating, the new turn's page replaces the old one with navigati
         fail = reject;
       }),
   );
-  const get = vi.fn(() => Promise.resolve(game));
 
-  mockApi({ games: { turn, get } });
+  mockApi({ games: { turn } });
   renderWithApp(<PlayView game={game} />);
 
   expect(screen.getByText("Waves crash.")).toBeTruthy();
 
   // The press settles once the turn does
-  const retrying = agent.act({
+  const regenerating = agent.act({
     steps: [{ ref: "Regenerate turn", action: "press" }],
   });
 
@@ -616,14 +642,43 @@ test("while regenerating, the new turn's page replaces the old one with navigati
 
   fail(new Error("The model is offline"));
 
-  const retried = await retrying;
+  const regenerated = await regenerating;
 
-  expect(retried.ok, retried.error?.message).toBe(true);
+  expect(regenerated.ok, regenerated.error?.message).toBe(true);
 
   await screen.findByText("The model is offline");
-  await waitFor(() => {
-    expect(get).toHaveBeenCalledWith("game-1");
-  });
+  expect(screen.getByText("Waves crash.")).toBeTruthy();
+  expect(screen.getByText("Turn 2 of 2")).toBeTruthy();
+});
+
+test("while a turn is regenerated, the sidebar shows the state it starts from", async () => {
+  const turn = vi.fn(() => new Promise<GameDetail>(() => undefined));
+
+  mockApi({ games: { turn } });
+  renderWithApp(<PlayView game={threeTurns} />);
+
+  const sheet = () =>
+    screen.getByRole("complementary", { name: "Character sheet" });
+
+  expect(within(sheet()).getByText("6")).toBeTruthy();
+
+  await pressed("Regenerate turn");
+  await screen.findByText("The storyteller is thinking…");
+  expect(within(sheet()).getByText("10")).toBeTruthy();
+});
+
+test("while turn 1 is regenerated, the sidebar shows the starting state", async () => {
+  const turn = vi.fn(() => new Promise<GameDetail>(() => undefined));
+
+  mockApi({ games: { turn } });
+  renderWithApp(<PlayView game={firstTurnOnly} />);
+
+  const sheet = () =>
+    screen.getByRole("complementary", { name: "Character sheet" });
+
+  await pressed("Regenerate turn");
+  await screen.findByText("The storyteller is thinking…");
+  expect(within(sheet()).getByText("15")).toBeTruthy();
 });
 
 test("taking a turn streams the story on the new turn's page, then shows it as the current turn", async () => {
