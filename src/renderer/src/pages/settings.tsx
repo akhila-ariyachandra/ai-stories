@@ -127,15 +127,6 @@ const SettingsForm = ({ initial }: { initial: Settings }) => {
           </FieldDescription>
         </Field>
         <NumberField
-          label="Max output tokens per turn"
-          min={256}
-          step={256}
-          value={settings.maxOutputTokens}
-          onChange={(value) => {
-            set("maxOutputTokens", value);
-          }}
-        />
-        <NumberField
           label="Recent turns kept verbatim"
           hint="Older turns are summarized."
           min={1}

@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS } from "@shared/game";
+import { DEFAULT_SETTINGS, type Settings } from "@shared/game";
 import { resolve } from "node:path";
 import { beforeEach, expect, test } from "vitest";
 import { openDatabase, setDb } from "./db";
@@ -10,12 +10,27 @@ beforeEach(() => {
   setDb(openDatabase(":memory:", migrationsFolder));
 });
 
-test("each reply gets room for 4,096 tokens when nothing is saved", () => {
-  expect(getSettings().maxOutputTokens).toBe(4096);
+test("there is no reply limit when nothing is saved", () => {
+  expect(getSettings()).not.toHaveProperty("maxOutputTokens");
 });
 
-test("a saved reply limit is kept", () => {
-  updateSettings({ ...DEFAULT_SETTINGS, maxOutputTokens: 2048 });
+test("a reply limit saved before is ignored", () => {
+  const saved = { ...DEFAULT_SETTINGS, maxOutputTokens: 2048 } as Settings;
+  updateSettings(saved);
 
-  expect(getSettings().maxOutputTokens).toBe(2048);
+  expect(getSettings()).not.toHaveProperty("maxOutputTokens");
+});
+
+test("saved settings are kept", () => {
+  updateSettings({
+    ...DEFAULT_SETTINGS,
+    model: "cydonia-24b-v4.3",
+    temperature: 1,
+  });
+
+  expect(getSettings()).toEqual({
+    ...DEFAULT_SETTINGS,
+    model: "cydonia-24b-v4.3",
+    temperature: 1,
+  });
 });

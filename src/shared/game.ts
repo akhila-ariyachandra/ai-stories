@@ -120,7 +120,6 @@ export type Settings = {
   /** Optional smaller model for summaries, so long games stay fast */
   utilityModel: string;
   temperature: number;
-  maxOutputTokens: number;
   /** How many recent turns are sent verbatim */
   contextTurns: number;
   /** Summarize every N turns once the context window is full */
@@ -132,7 +131,6 @@ export const DEFAULT_SETTINGS: Settings = {
   model: "",
   utilityModel: "",
   temperature: 0.8,
-  maxOutputTokens: 4096,
   contextTurns: 6,
   summaryInterval: 6,
 };
