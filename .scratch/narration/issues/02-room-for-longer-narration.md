@@ -4,8 +4,8 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The default space limit for each reply is 4,096 tokens, and Settings shows it for anyone who hasn't saved their own.
-- [ ] A saved space limit is kept as it is.
-- [ ] The world generator's description of the Background says it's the storyteller's private setup, never shown to the player, and written in second person.
+- [x] The default space limit for each reply is 4,096 tokens, and Settings shows it for anyone who hasn't saved their own.
+- [x] A saved space limit is kept as it is.
+- [x] The world generator's description of the Background says it's the storyteller's private setup, never shown to the player, and written in second person.

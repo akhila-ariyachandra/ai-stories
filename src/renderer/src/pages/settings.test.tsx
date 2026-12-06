@@ -54,7 +54,7 @@ test("an agent can find and change every setting", async () => {
       { ref: "Story model", action: "setValue", args: ["cydonia-24b-v4.3"] },
       { ref: "Summary model", action: "setValue", args: ["fallen-gemma3-4b"] },
       { ref: "Temperature", action: "setValue", args: [1] },
-      { ref: "Max output tokens per turn", action: "setValue", args: [4096] },
+      { ref: "Max output tokens per turn", action: "setValue", args: [8192] },
       { ref: "Recent turns kept verbatim", action: "setValue", args: [8] },
       { ref: "Summarize every N turns", action: "setValue", args: [4] },
       { ref: "Save settings", action: "press" },
@@ -68,7 +68,7 @@ test("an agent can find and change every setting", async () => {
       model: "cydonia-24b-v4.3",
       utilityModel: "fallen-gemma3-4b",
       temperature: 1,
-      maxOutputTokens: 4096,
+      maxOutputTokens: 8192,
       contextTurns: 8,
       summaryInterval: 4,
     });
