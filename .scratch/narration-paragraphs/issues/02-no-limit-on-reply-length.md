@@ -10,3 +10,7 @@
 - [x] The settings no longer include a reply limit, and Settings doesn't show Max output tokens.
 - [x] A reply limit saved before is ignored, and saving settings works as before.
 - [x] Settings screen and settings store tests are updated to match, including the one added for the 4,096 default.
+
+## Comments
+
+- Delivered in edd26df, with review fixes in 3d1019b, on the narration branch.

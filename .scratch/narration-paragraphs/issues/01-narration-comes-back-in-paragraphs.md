@@ -17,3 +17,4 @@
 ## Comments
 
 - Checked by hand against LM Studio (cydonia-24b-v4.3): the opening turn and turn 2 each came back as 4 separate paragraphs, and the streamed narration was split into paragraphs as it arrived.
+- Delivered in e6fa23d, with review fixes in 3d1019b, on the narration branch.

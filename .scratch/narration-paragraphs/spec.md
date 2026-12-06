@@ -1,6 +1,6 @@
 # Narration in paragraphs, with no reply limit, and suggested actions that fill the action box
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 

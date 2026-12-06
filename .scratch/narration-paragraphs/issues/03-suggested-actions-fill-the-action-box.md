@@ -10,3 +10,7 @@
 - [x] After pressing a suggested action, the action box has focus with the cursor at the end.
 - [x] Pressing Act or Enter then takes the turn with that action, and any storyteller direction is kept.
 - [x] Play screen tests cover the above, and existing tests that expected a suggested action to take a turn are updated.
+
+## Comments
+
+- Delivered in 628427b, with review fixes in 3d1019b, on the narration branch.
