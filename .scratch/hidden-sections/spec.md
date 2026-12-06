@@ -1,6 +1,6 @@
 # Storyteller sections stay out of the narration
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 

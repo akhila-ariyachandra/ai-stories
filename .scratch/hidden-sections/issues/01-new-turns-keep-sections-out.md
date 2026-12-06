@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] A shared helper splits narration text, finished or partial, into the story, formatted as narration is today, and the hidden text from the first section's label onward
 - [x] A section starts at either:

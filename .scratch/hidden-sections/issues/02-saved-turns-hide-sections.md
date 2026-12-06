@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (New turns keep storyteller sections out of the narration)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The play screen shows a saved turn's narration without any section, using the shared helper
 - [x] Narration with no section shows exactly as before
