@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] The play screen shows a saved turn's narration without any section, using the shared helper
-- [ ] Narration with no section shows exactly as before
-- [ ] A play screen component test, like the existing ones, shows a saved turn with a "Secret notes:" section rendered without it
-- [ ] Quality checks and the test suite pass
+- [x] The play screen shows a saved turn's narration without any section, using the shared helper
+- [x] Narration with no section shows exactly as before
+- [x] A play screen component test, like the existing ones, shows a saved turn with a "Secret notes:" section rendered without it
+- [x] Quality checks and the test suite pass

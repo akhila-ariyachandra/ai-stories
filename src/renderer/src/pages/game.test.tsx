@@ -167,6 +167,31 @@ test("one turn shows at a time, and an agent can move to the previous, next and 
   expect(screen.getByText("The wind howls.")).toBeTruthy();
 });
 
+test("a saved turn's narration shows without a Secret notes section the storyteller wrote after it", () => {
+  mockApi();
+  renderWithApp(
+    <PlayView
+      game={{
+        ...game,
+        turns: game.turns.map((record) =>
+          record.turnNumber === 2
+            ? {
+                ...record,
+                outcome:
+                  "Waves crash.\n\nA gull circles overhead.\n\nSecret notes:\nThe gull is a spy.",
+              }
+            : record,
+        ),
+      }}
+    />,
+  );
+
+  expect(screen.getByText("Waves crash.")).toBeTruthy();
+  expect(screen.getByText("A gull circles overhead.")).toBeTruthy();
+  expect(screen.queryByText(/Secret notes/)).toBeNull();
+  expect(screen.queryByText(/The gull is a spy/)).toBeNull();
+});
+
 test("actions show only on the current turn, and earlier turns say where the story continues", async () => {
   mockApi();
   renderWithApp(

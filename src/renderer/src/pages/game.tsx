@@ -6,6 +6,7 @@ import {
   type TurnRecord,
   type ViewedTurn,
 } from "@shared/game";
+import { splitNarration } from "@shared/narration";
 import { SKILL_LEVELS } from "@shared/world";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@ui-sdk/react/button";
@@ -67,7 +68,7 @@ const Turn = ({
         <span className="font-semibold">Evaluation:</span> {turn.evaluation}
       </p>
     ) : null}
-    <Prose text={turn.outcome} />
+    <Prose text={splitNarration(turn.outcome).story} />
     {turn.scriptedText ? (
       <Prose
         text={turn.scriptedText}
