@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
   aiUpdatableItems,
-  buildJudgeSchema,
   buildSystemPrompt,
   buildTurnPrompt,
   buildWrapUpSchema,
   describeResponseFormat,
+  judgeSchema,
   mentions,
   narrationFromText,
   splitList,
@@ -45,6 +45,13 @@ describe("narrationFromText", () => {
       "You wake.\n\nThe lamp is out.",
     );
     expect(narrationFromText("narration:\n\nYou wake.")).toBe("You wake.");
+  });
+
+  it("removes a leading markdown heading", () => {
+    expect(
+      narrationFromText("## Narration\n\nYou wake.\nThe lamp is out."),
+    ).toBe("You wake.\n\nThe lamp is out.");
+    expect(narrationFromText("\n# Narration\nYou wake.")).toBe("You wake.");
   });
 
   it("keeps speech whole, quotes and all", () => {
@@ -340,8 +347,13 @@ describe("buildSystemPrompt", () => {
       phrase: /clearly the player's move/,
     },
     {
-      rule: "never writes the player character's reply",
-      phrase: /never write the player character's words or reply/i,
+      rule: "shows the player's speech as said, adding nothing",
+      phrase:
+        /when the player's action is speech, show it being said, in the player's own words or in brief, without adding anything to it/i,
+    },
+    {
+      rule: "never writes what the player character says next",
+      phrase: /never write what the player character says next/i,
     },
     {
       rule: "puts all speech in double quotes",
@@ -374,12 +386,9 @@ const schemaFields = (schema: z.ZodType) =>
       .properties,
   );
 
-describe("buildJudgeSchema", () => {
+describe("judgeSchema", () => {
   it("asks only for the evaluation and where/when, in that order", () => {
-    expect(schemaFields(buildJudgeSchema())).toEqual([
-      "evaluation",
-      "whereWhen",
-    ]);
+    expect(schemaFields(judgeSchema)).toEqual(["evaluation", "whereWhen"]);
   });
 });
 
@@ -450,7 +459,7 @@ describe("describeResponseFormat", () => {
   // LM Studio enforces the format's structure but never shows the model its
   // descriptions, so the instructions have to explain each field
   it.each([
-    { request: "judge", schema: buildJudgeSchema() },
+    { request: "judge", schema: judgeSchema },
     { request: "wrap-up", schema: buildWrapUpSchema(makeState(), []) },
   ])(
     "explains every field of the $request reply, with its description",
@@ -470,7 +479,7 @@ describe("describeResponseFormat", () => {
   );
 
   it("describes only its own reply's fields", () => {
-    const text = describeResponseFormat(buildJudgeSchema());
+    const text = describeResponseFormat(judgeSchema);
 
     expect(text).not.toContain("options");
     expect(text).not.toContain("narration");

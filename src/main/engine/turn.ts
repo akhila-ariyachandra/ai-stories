@@ -9,12 +9,12 @@ import { getStoryModel } from "../llm";
 import {
   aiUpdatableItems,
   buildJudgeRequest,
-  buildJudgeSchema,
   buildNarrateRequest,
   buildSystemPrompt,
   buildTurnPrompt,
   buildWrapUpRequest,
   buildWrapUpSchema,
+  judgeSchema,
   mentions,
   narrationFromText,
   splitList,
@@ -66,8 +66,8 @@ export const playTurn = async ({
     text.trim(),
   );
 
-  // The three requests share these, so LM Studio can reuse the shared start
-  const shared = {
+  // The three requests share this start, so LM Studio can reuse its cache
+  const requestBase = {
     model: getStoryModel(settings),
     instructions: buildSystemPrompt(
       state,
@@ -78,22 +78,20 @@ export const playTurn = async ({
     temperature: settings.temperature,
   };
   const turnPrompt = buildTurnPrompt(state, recentTurns, action, allGuidance);
+  const promptWith = (request: string) => [turnPrompt, request].join("\n");
 
-  // 1. Judge the player's action
-  const judgeSchema = buildJudgeSchema();
   const { output: judgement } = await generateText({
-    ...shared,
-    prompt: [turnPrompt, buildJudgeRequest(judgeSchema)].join("\n"),
+    ...requestBase,
+    prompt: promptWith(buildJudgeRequest()),
     output: Output.object({ schema: judgeSchema }),
   });
 
   onProgress(judgement);
 
-  // 2. Narrate the turn in plain text, where speech can't end it early
   let streamError: unknown;
   const narrate = streamText({
-    ...shared,
-    prompt: [turnPrompt, buildNarrateRequest(judgement)].join("\n"),
+    ...requestBase,
+    prompt: promptWith(buildNarrateRequest(judgement)),
     onError: ({ error }) => {
       streamError = error;
     },
@@ -115,16 +113,16 @@ export const playTurn = async ({
 
   const narration = narrationFromText(text);
 
-  // 3. Wrap up the turn from the narration just written
+  if (!narration) {
+    throw new Error("The model wrote no narration");
+  }
+
   onProgress({ ...judgement, outcome: narration, finishing: true });
 
   const wrapUpSchema = buildWrapUpSchema(state, eventTriggers);
   const { output } = await generateText({
-    ...shared,
-    prompt: [
-      turnPrompt,
-      buildWrapUpRequest(judgement, narration, wrapUpSchema),
-    ].join("\n"),
+    ...requestBase,
+    prompt: promptWith(buildWrapUpRequest(judgement, narration, wrapUpSchema)),
     output: Output.object({ schema: wrapUpSchema }),
   });
 

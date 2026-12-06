@@ -252,6 +252,13 @@ describe("playTurn", () => {
     });
   });
 
+  it("fails without wrapping up when the model writes no narration", async () => {
+    storyteller.replies[1] = "## Narration\n\n  \n";
+
+    await expect(takeTurn()).rejects.toThrow("The model wrote no narration");
+    expect(storyteller.requests).toHaveLength(2);
+  });
+
   it("keeps speech in the narration whole, opening and closing quotes and all", async () => {
     const { turn } = await takeTurn();
 

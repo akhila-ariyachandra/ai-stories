@@ -125,6 +125,7 @@ const minParagraphs = (turnNumber: number) =>
 export const narrationFromText = (text: string): string =>
   text
     .trimStart()
+    .replace(/^#+[^\n]*/, "")
     .replace(/^narration:/i, "")
     .split(/\r?\n/)
     .map((paragraph) => paragraph.trim())
@@ -137,28 +138,22 @@ const nonEmptyEnum = (values: string[]) => {
   return first === undefined ? null : z.enum([first, ...rest]);
 };
 
-/**
- * The judge request's reply: the storyteller decides how the player's action
- * goes before writing the narration. Field order matters: the model reasons in
- * `evaluation` first.
- */
-export const buildJudgeSchema = () =>
-  z.object({
-    evaluation: z
-      .string()
-      .describe(
-        "Brief private reasoning about the player's action: is it possible, how do their skills and the situation affect it. End with exactly one word: SUCCESS, FAILURE or DENIED.",
-      ),
-    whereWhen: z
-      .string()
-      .describe(
-        "Short location and time after this turn, e.g. 'Rell docks, dusk'.",
-      ),
-  });
+// Field order matters: the model reasons in `evaluation` first
+export const judgeSchema = z.object({
+  evaluation: z
+    .string()
+    .describe(
+      "Brief private reasoning about the player's action: is it possible, how do their skills and the situation affect it. End with exactly one word: SUCCESS, FAILURE or DENIED.",
+    ),
+  whereWhen: z
+    .string()
+    .describe(
+      "Short location and time after this turn, e.g. 'Rell docks, dusk'.",
+    ),
+});
 
-export type Judgement = z.infer<ReturnType<typeof buildJudgeSchema>>;
+export type Judgement = z.infer<typeof judgeSchema>;
 
-/** The wrap-up request's reply, written after the narration */
 export type WrapUp = {
   secretInfo: string;
   options: string[];
@@ -281,29 +276,21 @@ export const describeResponseFormat = (schema: z.ZodType): string => {
 const section = (title: string, body: string) =>
   body.trim() ? `## ${title}\n${body.trim()}\n` : "";
 
-/*
- * A turn is three requests (see docs/adr/0001-three-request-turn.md). They
- * share the same instructions and turn prompt, so LM Studio can reuse that
- * shared start, and each adds its own task at the end.
- */
-
 const judgementSection = ({ evaluation, whereWhen }: Judgement) =>
   section(
     "Your judgement of the player's action",
     `Evaluation: ${evaluation}\nWhere and when: ${whereWhen}`,
   );
 
-/** The judge request's task: decide how the action goes, before any story */
-export const buildJudgeRequest = (schema: z.ZodType): string =>
+export const buildJudgeRequest = (): string =>
   [
     section(
       "Your task: judge the player's action",
       "Decide how the player's action goes and where and when the turn ends. Don't write the narration yet.",
     ),
-    describeResponseFormat(schema),
+    describeResponseFormat(judgeSchema),
   ].join("\n");
 
-/** The narrate request's task: write the story, as plain text */
 export const buildNarrateRequest = (judgement: Judgement): string =>
   [
     judgementSection(judgement),
@@ -313,7 +300,6 @@ export const buildNarrateRequest = (judgement: Judgement): string =>
     ),
   ].join("\n");
 
-/** The wrap-up request's task: everything that follows from the narration */
 export const buildWrapUpRequest = (
   judgement: Judgement,
   narration: string,
@@ -419,7 +405,7 @@ export const buildSystemPrompt = (
         "- Always carry out the player's action, whether it succeeds or fails.",
         "- Other characters finish their side of a conversation: a full answer, a reaction and a follow-up.",
         "- End the turn where it's clearly the player's move.",
-        "- Never write the player character's words or reply.",
+        "- When the player's action is speech, show it being said, in the player's own words or in brief, without adding anything to it. Never write what the player character says next.",
         "- Put all speech in double quotes, opened and closed.",
         `- Write as many paragraphs as the scene needs, from ${String(minParagraphs(turnNumber))} up to ${String(MAX_PARAGRAPHS)}.`,
       ].join("\n"),
