@@ -1,3 +1,4 @@
+import { emptyWorld } from "@shared/world";
 import { MockLanguageModelV4 } from "ai/test";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +10,9 @@ import {
   usage,
 } from "./test-model";
 import { generateWorld, getWorld, listWorlds } from "./worlds";
+
+// Worlds import Electron for their file dialogs, which these tests never open
+vi.mock("electron", () => ({ BrowserWindow: {}, dialog: {} }));
 
 const generator = vi.hoisted(() => ({
   reply: "",
@@ -82,58 +86,112 @@ beforeEach(() => {
 });
 
 describe("generateWorld", () => {
-  it("shows the model the response format, Characters list included", async () => {
+  it("sends the idea and shows the model every field of the response format, in order", async () => {
     await generateWorld("A sinking harbour city");
 
     const told = toldText();
+    const fields = told
+      .slice(told.indexOf("## Response format"))
+      .split("\n")
+      .filter((line) => line.startsWith("- "))
+      .map((line) => /^- (\w+)/.exec(line)?.[1]);
 
-    expect(told).toContain("## Response format");
+    expect(told).toMatch(/\nA sinking harbour city$/);
+    expect(fields).toEqual([
+      "title",
+      "description",
+      "background",
+      "firstAction",
+      "objective",
+      "authorStyle",
+      "mainInstructions",
+      "playableCharacters",
+      "npcs",
+      "trackedItems",
+    ]);
     expect(told).toMatch(
-      /- playableCharacters \(list of 2–3 objects\): .*choose to play as/,
+      /^- playableCharacters \(list of 2–3 objects\): .*choose to play as/m,
     );
-    expect(told).toMatch(/- npcs \(list of 3–6 objects\)/);
+    expect(told).toMatch(/^- npcs \(list of 3–6 objects\): /m);
   });
 
   it("tells the model who the Characters and NPCs are", async () => {
     await generateWorld("A sinking harbour city");
 
-    const told = toldText();
+    const told = toldText().split("\n");
 
-    expect(told).toMatch(/Characters are the people the player chooses/);
-    expect(told).toMatch(/NPCs are the people the player meets/);
-    expect(told).toMatch(/No one is both a Character and an NPC/);
-    expect(told).toMatch(
-      /Background and First action fit any of the Characters/,
+    expect(told).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(
+          /^- Characters are the people the player chooses/,
+        ),
+        expect.stringMatching(/^- NPCs are the people the player meets/),
+        "- No one is both a Character and an NPC.",
+        expect.stringMatching(
+          /^- The Background and First action fit any of the Characters/,
+        ),
+        expect.stringMatching(/^- background: .*never name or describe one/),
+        expect.stringMatching(/^- firstAction: .*never name or describe one/),
+      ]),
     );
-    expect(told).toMatch(/- background: .*never name or describe one/);
-    expect(told).toMatch(/- firstAction: .*never name or describe one/);
   });
 
   it("saves the Characters as its Characters and the NPCs as its NPCs", async () => {
     const { id } = await generateWorld("A sinking harbour city");
     const { data } = getWorld(id);
+    const anyId = expect.any(String) as string;
+    const visibleSkills = skills.map((skill) => ({ ...skill, hidden: false }));
 
-    expect(data.characters.every(({ id }) => id !== "")).toBe(true);
-    expect(data.characters).toMatchObject([
+    expect(data.characters).toEqual([
       {
+        id: anyId,
         name: "Ser Aldric",
         description: "A disgraced knight.",
-        skills: [
-          { name: "Swordplay", level: 4, hidden: false },
-          { name: "Etiquette", level: 2, hidden: false },
-          { name: "Stealth", level: 1, hidden: false },
-        ],
+        skills: visibleSkills,
       },
-      { name: "Vess", description: "A smuggler." },
+      {
+        id: anyId,
+        name: "Vess",
+        description: "A smuggler.",
+        skills: visibleSkills,
+      },
     ]);
-    expect(data.npcs.map(({ name }) => name)).toEqual([
-      "Marta",
-      "The Harbourmaster",
-      "Old Tom",
-    ]);
-    expect(data.npcs[0]).toMatchObject({
-      summary: "Marta lives here.",
-      location: "Rell",
+    expect(new Set(data.characters.map(({ id }) => id)).size).toBe(2);
+    expect(data.characters.map(({ id }) => id)).not.toContain("");
+    expect(data.npcs).toEqual(
+      reply.npcs.map((npc) => ({ ...npc, id: anyId, aliases: "" })),
+    );
+  });
+
+  it("saves the rest of the world as written, with tracked variable names in snake case", async () => {
+    const { id } = await generateWorld("A sinking harbour city");
+    const { data } = getWorld(id);
+
+    expect(data).toEqual({
+      ...emptyWorld(),
+      characters: data.characters,
+      npcs: data.npcs,
+      title: "The Drowned Crown",
+      description: "A harbour city sinking into the sea.",
+      background: "The city of Rell floods a little more each night.",
+      firstAction: "Look around.",
+      objective: "Find the drowned crown.",
+      authorStyle: "Gothic, slow, rain-soaked.",
+      mainInstructions: "Keep the tide rising.",
+      trackedItems: [
+        {
+          id: expect.any(String) as string,
+          name: "Gold",
+          varName: "gold_coins",
+          description: "Coins you carry",
+          type: "number",
+          visibility: "everyone",
+          autoUpdate: true,
+          updateInstructions: "Change when spent or found.",
+          initialValue: "10",
+          characterInitialValues: {},
+        },
+      ],
     });
   });
 

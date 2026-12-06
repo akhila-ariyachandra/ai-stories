@@ -46,6 +46,7 @@ describe("runTriggers conditions", () => {
     ]);
     const second = runTriggers(runTriggers(state, context).state, context);
 
+    expect(second.fired.map(({ id }) => id)).toEqual(["t"]);
     expect(second.state.firedTriggers).toEqual({ t: 2 });
   });
 
@@ -101,6 +102,7 @@ describe("runTriggers conditions", () => {
     ["at_most", "10", "10", true],
     ["at_most", "11", "10", false],
     ["is_exactly", "10.0", "10", true],
+    ["is_exactly", "10.5", "10", false],
   ] as const)(
     "compares numbers with %s (%s vs %s)",
     (op, current, value, met) => {
@@ -120,9 +122,11 @@ describe("runTriggers conditions", () => {
 
   it.each([
     ["is_exactly", " Found The Key ", "found the key", true],
+    ["is_exactly", "Found the key twice", "found the key", false],
     ["contains", "Found the KEY", "key", true],
     ["contains", "Found the map", "key", false],
     ["not_contains", "Found the map", "key", true],
+    ["not_contains", "Found the KEY", "key", false],
   ] as const)("compares text with %s (%j vs %j)", (op, current, value, met) => {
     const state = stateWith(
       [
@@ -260,6 +264,8 @@ describe("runTriggers effects", () => {
             giveGuidance: "Turn <<turn>>: make it rain.",
             addSecretInfo: "<<$gold>> gold is cursed.",
             changeBackground: "A drowned coast",
+            changeInstructions: "Keep the lights off.",
+            changeAuthorStyle: "Terse and cold.",
             changeObjective: "Survive the night",
             instructionBlock: { id: "storm", content: "It is storming." },
           },
@@ -272,11 +278,33 @@ describe("runTriggers effects", () => {
     expect(result.scriptedText).toEqual(["Thunder rolls over Ada."]);
     expect(result.state.pendingGuidance).toEqual(["Turn 6: make it rain."]);
     expect(result.state.secretNotes).toEqual(["3 gold is cursed."]);
-    expect(result.state.world.background).toBe("A drowned coast");
-    expect(result.state.world.objective).toBe("Survive the night");
+    expect(result.state.world).toMatchObject({
+      background: "A drowned coast",
+      mainInstructions: "Keep the lights off.",
+      authorStyle: "Terse and cold.",
+      objective: "Survive the night",
+    });
     expect(result.state.world.instructionBlocks).toEqual([
       { id: "storm", title: "Storm", content: "It is storming." },
     ]);
+  });
+
+  it("ignores a change to a deleted tracked item", () => {
+    const state = stateWith(
+      [
+        makeTrigger({
+          effects: {
+            setTrackedItems: [
+              { itemId: "gone", action: "set", value: "1" },
+              { itemId: "gold", action: "add", value: "1" },
+            ],
+          },
+        }),
+      ],
+      { tracked: { gold: "10" } },
+    );
+
+    expect(runTriggers(state, context).state.tracked).toEqual({ gold: "11" });
   });
 
   it("updates an existing instruction block instead of adding another", () => {

@@ -1,3 +1,4 @@
+import { emptyNpc } from "@shared/world";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -134,26 +135,52 @@ describe("watchableEventTriggers", () => {
     ).toEqual(["enter"]);
   });
 
-  it("respects the minimum turn, characters, prerequisites and blockers", () => {
-    expect(
-      watchable(makeTrigger({ conditions: { ...event, minTurn: 5 } }), {}, 4),
-    ).toEqual([]);
-    expect(
-      watchable(makeTrigger({ conditions: { ...event, characterIds: ["x"] } })),
-    ).toEqual([]);
-    expect(
-      watchable(
-        makeTrigger({ conditions: { ...event, prerequisites: ["intro"] } }),
-      ),
-    ).toEqual([]);
-    expect(
-      watchable(
-        makeTrigger({ conditions: { ...event, blockers: ["intro"] } }),
-        {
-          firedTriggers: { intro: 1 },
-        },
-      ),
-    ).toEqual([]);
+  it("skips start-of-playthrough triggers", () => {
+    const trigger = makeTrigger({
+      id: "start",
+      triggerOnStartOfGame: true,
+      conditions: event,
+    });
+
+    expect(watchable(trigger)).toEqual([]);
+  });
+
+  it("waits for the minimum turn", () => {
+    const trigger = makeTrigger({
+      id: "late",
+      conditions: { ...event, minTurn: 5 },
+    });
+
+    expect(watchable(trigger, {}, 4)).toEqual([]);
+    expect(watchable(trigger, {}, 5)).toEqual(["late"]);
+  });
+
+  it("limits a trigger to its characters", () => {
+    const trigger = makeTrigger({
+      id: "mage",
+      conditions: { ...event, characterIds: ["mage"] },
+    });
+    const player = { ...makeState().player, characterId: "mage" };
+
+    expect(watchable(trigger)).toEqual([]);
+    expect(watchable(trigger, { player })).toEqual(["mage"]);
+  });
+
+  it("needs its prerequisites fired and its blockers not", () => {
+    const after = makeTrigger({
+      id: "after",
+      conditions: { ...event, prerequisites: ["intro"] },
+    });
+    const instead = makeTrigger({
+      id: "instead",
+      conditions: { ...event, blockers: ["intro"] },
+    });
+    const introFired = { firedTriggers: { intro: 1 } };
+
+    expect(watchable(after)).toEqual([]);
+    expect(watchable(after, introFired)).toEqual(["after"]);
+    expect(watchable(instead)).toEqual(["instead"]);
+    expect(watchable(instead, introFired)).toEqual([]);
   });
 });
 
@@ -178,103 +205,94 @@ describe("aiUpdatableItems", () => {
 });
 
 describe("buildTurnPrompt", () => {
-  it("gives the player's action", () => {
-    expect(buildTurnPrompt(makeState(), [], "Look around.", [])).toContain(
+  it("gives only the player's action when there is no story yet", () => {
+    expect(buildTurnPrompt(makeState(), [], "Look around.", [])).toBe(
       "## The player's action\nLook around.",
     );
   });
 
   it("asks the storyteller to begin the story from the background when there is no action", () => {
-    const prompt = buildTurnPrompt(makeState(), [], "  ", []);
-
-    expect(prompt).not.toContain("The player's action");
-    expect(prompt).toContain(
+    expect(buildTurnPrompt(makeState(), [], "  ", [])).toBe(
       "## Begin the story\nThe player has not acted yet. Open the story from the background.",
     );
   });
 
-  it("labels each recent turn's narration as Narration", () => {
-    const prompt = buildTurnPrompt(
-      makeState(),
-      [makeTurn({ outcome: "You strike a match." })],
-      "Look around.",
-      [],
-    );
-
-    expect(prompt).toContain("Narration: You strike a match.");
-    expect(prompt).not.toContain("Story: ");
-  });
-
-  it("heads recent turns Earlier and Just before, oldest first, with no turn numbers", () => {
-    const state = makeState();
-    const turn = (turnNumber: number, outcome: string, whereWhen: string) =>
+  it("gives the summary, the recent turns, the directions under the Narration rules, then the action", () => {
+    const turn = (
+      turnNumber: number,
+      playerAction: string,
+      outcome: string,
+      overrides: Parameters<typeof makeTurn>[0] = {},
+    ) =>
       makeTurn({
         id: `t${String(turnNumber)}`,
         turnNumber,
-        playerAction: "Wait.",
-        whereWhen,
+        playerAction,
         outcome,
+        ...overrides,
       });
     const prompt = buildTurnPrompt(
-      state,
+      makeState({ summary: "Ada keeps the light." }),
       [
-        turn(2, "The tide turns.", "The Salt Cup, evening"),
-        turn(3, "A bell rings.", ""),
-        turn(4, "The door opens.", "The Salt Cup, night"),
+        turn(1, "", "The tide turns.", { whereWhen: "The Salt Cup, evening" }),
+        turn(2, "Wait.", "A bell rings.", {
+          scriptedText: "The tide is in.",
+          secretInfo: "The bell is a signal.",
+        }),
+        turn(3, "Wait.", "The door opens.", {
+          whereWhen: "The Salt Cup, night",
+        }),
       ],
       "Look around.",
-      [],
+      ["A storm rolls in.", "Marta arrives."],
     );
 
-    expect(prompt).toContain(
-      "### Earlier (The Salt Cup, evening)\nPlayer: Wait.\nNarration: The tide turns.\n\n" +
-        "### Earlier\nPlayer: Wait.\nNarration: A bell rings.\n\n" +
-        "### Just before (The Salt Cup, night)\nPlayer: Wait.\nNarration: The door opens.",
-    );
-    expect(prompt).not.toMatch(/turn \d/i);
-  });
-
-  it("keeps the narration rules in force over the storyteller directions", () => {
-    const prompt = buildTurnPrompt(makeState(), [], "Look around.", [
-      "A storm rolls in.",
-    ]);
-
-    expect(prompt).toContain("A storm rolls in.");
-    expect(prompt).toMatch(
-      /follow these within the Narration rules, which all still apply/,
+    expect(prompt).toBe(
+      [
+        "## Story summary\nAda keeps the light.\n",
+        "## Recent turns\n" +
+          "### Earlier (The Salt Cup, evening)\nNarration: The tide turns.\n\n" +
+          "### Earlier\nPlayer: Wait.\nNarration: A bell rings.\nThe tide is in.\nSecret notes: The bell is a signal.\n\n" +
+          "### Just before (The Salt Cup, night)\nPlayer: Wait.\nNarration: The door opens.\n",
+        "## Storyteller directions for this turn (follow these within the Narration rules, which all still apply)\nA storm rolls in.\nMarta arrives.\n",
+        "## The player's action\nLook around.",
+      ].join("\n"),
     );
   });
 });
 
+const headings = (prompt: string) => prompt.match(/^## .+$/gm);
+
+// A section of the prompt, from its heading to the next
+const sectionOf = (prompt: string, title: string) => {
+  const start = prompt.indexOf(`## ${title}\n`);
+  const end = prompt.indexOf("\n## ", start + 1);
+
+  return start === -1
+    ? undefined
+    : prompt.slice(start, end === -1 ? undefined : end).trim();
+};
+
+const narrationRules = (prompt: string) =>
+  (sectionOf(prompt, "Narration") ?? "").split("\n").slice(1);
+
 describe("buildSystemPrompt", () => {
-  it("asks for as many paragraphs as the scene needs, from 4 up to 10, on the opening turn", () => {
-    const prompt = buildSystemPrompt(makeState(), 1, [], {});
-
-    expect(prompt).toContain(
-      "Write as many paragraphs as the scene needs, from 4 up to 10.",
-    );
-    expect(prompt).toContain("second person");
-    expect(prompt).toContain("present tense");
-  });
-
-  it("asks for as many paragraphs as the scene needs, from 3 up to 10, on later turns", () => {
-    const prompt = buildSystemPrompt(makeState(), 5, [], {});
-
-    expect(prompt).toContain(
-      "Write as many paragraphs as the scene needs, from 3 up to 10.",
-    );
-  });
-
-  it("gives no fixed paragraph range and asks for no blank lines", () => {
-    for (const turnNumber of [1, 5]) {
+  it.each([
+    { turnNumber: 1, fewest: 4 },
+    { turnNumber: 5, fewest: 3 },
+  ])(
+    "on turn $turnNumber, asks for as many paragraphs as the scene needs, from $fewest up to 10, with no blank lines",
+    ({ turnNumber, fewest }) => {
       const prompt = buildSystemPrompt(makeState(), turnNumber, [], {});
 
-      expect(prompt).not.toMatch(/\d–\d paragraphs/);
+      expect(narrationRules(prompt).at(-1)).toBe(
+        `- Write as many paragraphs as the scene needs, from ${String(fewest)} up to 10.`,
+      );
       expect(prompt).not.toContain("blank line");
-    }
-  });
+    },
+  );
 
-  it("sets the narration rules before the world's Author style and instructions, which can't override them", () => {
+  it("sets the Narration rules before the world's Author style and instructions, which can't override them", () => {
     const state = makeState({
       world: {
         ...makeState().world,
@@ -283,25 +301,33 @@ describe("buildSystemPrompt", () => {
       },
     });
     const prompt = buildSystemPrompt(state, 3, [], {});
-    const narration = prompt.indexOf("## Narration");
 
-    expect(narration).toBeGreaterThan(-1);
-    expect(narration).toBeLessThan(prompt.indexOf("## Author style"));
-    expect(narration).toBeLessThan(prompt.indexOf("## Instructions"));
-    expect(prompt).toMatch(/Author style and instructions can't change/);
-  });
-
-  it('makes "you" the player character and keeps their name out of the narration', () => {
-    const prompt = buildSystemPrompt(makeState(), 2, [], {});
-
-    expect(prompt).toContain(
-      'In the narration, "you" and "your" always mean the player character',
+    expect(headings(prompt)).toEqual([
+      "## Narration",
+      "## Author style",
+      "## Instructions",
+      "## Player character",
+    ]);
+    expect(narrationRules(prompt)[0]).toMatch(
+      /^These rules always apply\. The world's Author style and instructions can't change them\.$/,
     );
-    expect(prompt).toContain('"he", "she" or "they"');
-    expect(prompt).toContain("only when someone says it aloud");
   });
 
   it.each([
+    {
+      rule: "is in second person, present tense",
+      phrase: /second person, present tense/,
+    },
+    {
+      rule: 'makes "you" the player character',
+      phrase:
+        /"you" and "your" always mean the player character\. Name other characters or call them "he", "she" or "they"/,
+    },
+    {
+      rule: "says the player character's name only when someone says it aloud",
+      phrase:
+        /use the player character's name only when someone says it aloud/i,
+    },
     {
       rule: "carries out the player's action",
       phrase: /always carry out the player's action/i,
@@ -358,12 +384,22 @@ describe("buildSystemPrompt", () => {
     },
   ])("Narration rules: $rule", ({ phrase }) => {
     for (const turnNumber of [1, 5]) {
-      const prompt = buildSystemPrompt(makeState(), turnNumber, [], {});
-      const start = prompt.indexOf("## Narration");
-      const narration = prompt.slice(start, prompt.indexOf("\n## ", start));
+      const rules = narrationRules(
+        buildSystemPrompt(makeState(), turnNumber, [], {}),
+      );
 
-      expect(narration).toMatch(phrase);
+      expect(rules.filter((line) => phrase.test(line))).toHaveLength(1);
     }
+  });
+
+  it("tells the storyteller only once not to act for the player character", () => {
+    const prompt = buildSystemPrompt(makeState(), 2, [], {});
+
+    expect(
+      prompt.split(
+        "Never decide what the player character says or does beyond the player's action",
+      ),
+    ).toHaveLength(2);
   });
 
   it("still lists the player character's Skills with their level word and number", () => {
@@ -378,19 +414,127 @@ describe("buildSystemPrompt", () => {
     });
     const prompt = buildSystemPrompt(state, 2, [], {});
 
-    expect(prompt).toContain(
-      "Skills:\n- Stealth: Competent (3/5)\n- Charm: Exceptional (5/5)",
+    expect(sectionOf(prompt, "Player character")).toBe(
+      "## Player character\nName: Ada\nA lighthouse keeper\nSkills:\n- Stealth: Competent (3/5)\n- Charm: Exceptional (5/5)",
     );
   });
 
-  it("tells the storyteller only once not to act for the player character", () => {
-    const prompt = buildSystemPrompt(makeState(), 2, [], {});
+  it("fills in the rest of the world from the playthrough, with placeholders filled in", () => {
+    const world = makeState().world;
+    const state = makeState({
+      world: {
+        ...world,
+        authorStyle: "Gothic.",
+        mainInstructions: "Keep the tide rising.",
+        instructionBlocks: [
+          { id: "ships", title: "", content: "Ships sink at night." },
+        ],
+        background: "Rell floods.",
+        objective: "Find the crown.",
+        keywordBlocks: [
+          {
+            id: "kraken",
+            keywords: "kraken",
+            content: "The kraken guards <<player_name>>'s light.",
+          },
+          { id: "keeper", keywords: "keeper", content: "Unused lore." },
+        ],
+        trackedItems: [
+          makeItem({
+            id: "gold",
+            name: "Gold",
+            varName: "gold",
+            description: "Coins you carry",
+            updateInstructions: "Spend it on turn <<turn>>.",
+          }),
+          makeItem({
+            id: "day",
+            name: "Day",
+            varName: "day",
+            autoUpdate: false,
+          }),
+          makeItem({
+            id: "diary",
+            name: "Diary",
+            varName: "diary",
+            visibility: "player",
+          }),
+        ],
+        victory: {
+          enabled: true,
+          condition: "<<player_name>> finds the crown",
+          text: "",
+        },
+        defeat: { enabled: false, condition: "The light goes out", text: "" },
+      },
+      npcs: [
+        {
+          ...emptyNpc(),
+          name: "Marta",
+          summary: "Marta keeps the inn.",
+          detail: "Runs the inn.",
+          location: "Rell",
+          secret: "She lies.",
+          introduced: true,
+        },
+        {
+          ...emptyNpc(),
+          name: "Tom",
+          summary: "Tom fishes.",
+          secret: "He drowned.",
+          introduced: false,
+        },
+      ],
+      tracked: { gold: "12", day: "3", diary: "A key" },
+      secretNotes: ["The bell is a signal.", "Tom is a ghost."],
+    });
+    const prompt = buildSystemPrompt(
+      state,
+      4,
+      [makeTrigger({ conditions: { event: "the bell rings" } })],
+      { kraken: 2 },
+    );
 
-    expect(
-      prompt.split(
-        "Never decide what the player character says or does beyond the player's action",
-      ),
-    ).toHaveLength(2);
+    expect(headings(prompt)).toEqual([
+      "## Narration",
+      "## Author style",
+      "## Instructions",
+      "## Additional instructions",
+      "## Background",
+      "## Player objective",
+      "## Player character",
+      "## Other characters",
+      "## Relevant lore",
+      "## Tracked values",
+      "## Secret notes",
+      "## Watched events",
+      "## Game end",
+    ]);
+    expect(sectionOf(prompt, "Additional instructions")).toBe(
+      "## Additional instructions\nShips sink at night.",
+    );
+    expect(sectionOf(prompt, "Other characters")).toBe(
+      "## Other characters\n" +
+        "### Marta\nMarta keeps the inn.\nDetails: Runs the inn.\nLocation: Rell\nSecret (never reveal directly): She lies.\n\n" +
+        "### Tom\nTom fishes.",
+    );
+    expect(sectionOf(prompt, "Relevant lore")).toBe(
+      "## Relevant lore\nThe kraken guards Ada's light.",
+    );
+    expect(sectionOf(prompt, "Tracked values")).toBe(
+      "## Tracked values\n" +
+        "### Gold (variable: gold, number)\nCoins you carry\nCurrent value: 12\nHow to update: Spend it on turn 4.\n\n" +
+        "### Day (variable: day, number)\nCurrent value: 3\n(Read-only: do not update this value.)",
+    );
+    expect(sectionOf(prompt, "Secret notes")).toBe(
+      "## Secret notes\nThe bell is a signal.\nTom is a ghost.",
+    );
+    expect(sectionOf(prompt, "Watched events")).toMatch(
+      /^## Watched events\n.*triggeredEvents.*\n- E1: the bell rings$/,
+    );
+    expect(sectionOf(prompt, "Game end")).toBe(
+      "## Game end\nVictory condition: Ada finds the crown",
+    );
   });
 });
 
@@ -470,58 +614,65 @@ describe("buildWrapUpSchema", () => {
 });
 
 describe("describeResponseFormat", () => {
+  it("lists each field in order, with its description and, for a list, its shape", () => {
+    const schema = z.object({
+      name: z.string().describe("Who it is"),
+      tags: z.array(z.string()).min(1).max(4).describe("Labels"),
+      picks: z.array(z.number()).min(2).describe("Picks"),
+      notes: z.array(z.string()).max(5).describe("Notes"),
+      pair: z.array(z.boolean()).length(2).describe("Pair"),
+      extras: z.array(z.string()).describe("Anything else"),
+    });
+
+    expect(describeResponseFormat(schema)).toBe(
+      [
+        "## Response format",
+        "Answer with a JSON object with these fields, in this order:",
+        "- name: Who it is",
+        "- tags (list of 1–4 strings): Labels",
+        "- picks (list of at least 2 numbers): Picks",
+        "- notes (list of up to 5 strings): Notes",
+        "- pair (list of 2 booleans): Pair",
+        "- extras (list of strings): Anything else",
+        "",
+      ].join("\n"),
+    );
+  });
+
   // LM Studio enforces the format's structure but never shows the model its
   // descriptions, so the instructions have to explain each field
   it.each([
     { request: "judge", schema: judgeSchema },
     { request: "wrap-up", schema: buildWrapUpSchema(makeState(), []) },
   ])(
-    "explains every field of the $request reply, with its description",
+    "explains every field of the $request reply, and only those, with its description",
     ({ schema }) => {
       const { properties } = z.toJSONSchema(schema) as {
         properties: Record<string, { description?: string }>;
       };
-      const text = describeResponseFormat(schema);
+      const fields = describeResponseFormat(schema)
+        .split("\n")
+        .filter((line) => line.startsWith("- "));
 
-      expect(text).toContain("## Response format");
-
-      for (const [name, field] of Object.entries(properties)) {
-        expect(text).toMatch(new RegExp(`^- ${name}[ :]`, "m"));
-        expect(text).toContain(`: ${field.description ?? ""}`);
-      }
+      expect(fields).toHaveLength(Object.keys(properties).length);
+      Object.entries(properties).forEach(([name, field], index) => {
+        expect(fields[index]?.startsWith(`- ${name}`)).toBe(true);
+        expect(fields[index]?.endsWith(`: ${field.description ?? ""}`)).toBe(
+          true,
+        );
+      });
     },
   );
 
-  it("describes only its own reply's fields", () => {
-    const text = describeResponseFormat(judgeSchema);
-
-    expect(text).not.toContain("options");
-    expect(text).not.toContain("narration");
-  });
-
-  it("tells the model the suggested actions never mention turns", () => {
-    const text = describeResponseFormat(buildWrapUpSchema(makeState(), []));
-    const options = text
+  it("tells the model the suggested actions are 3 strings that never mention turns or name Skills as stats", () => {
+    const options = describeResponseFormat(buildWrapUpSchema(makeState(), []))
       .split("\n")
       .find((line) => line.startsWith("- options"));
 
+    expect(options).toMatch(/^- options \(list of 3 strings\): /);
     expect(options).toMatch(/never mention turns/i);
-  });
-
-  it("tells the model the suggested actions never name Skills as stats or mention levels or numbers", () => {
-    const text = describeResponseFormat(buildWrapUpSchema(makeState(), []));
-    const options = text
-      .split("\n")
-      .find((line) => line.startsWith("- options"));
-
     expect(options).toMatch(
       /never name skills as stats or mention levels or numbers/i,
     );
-  });
-
-  it("tells the model the suggested actions are a list of 3 strings", () => {
-    const text = describeResponseFormat(buildWrapUpSchema(makeState(), []));
-
-    expect(text).toContain("- options (list of 3 strings): ");
   });
 });

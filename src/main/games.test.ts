@@ -2,6 +2,7 @@ import type { GameStatus } from "@shared/game";
 import { emptyWorld } from "@shared/world";
 import { eq } from "drizzle-orm";
 import { resolve } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { beforeEach, expect, test, vi } from "vitest";
 import { getDb, openDatabase, setDb } from "./db";
 import { games, turns } from "./db/schema";
@@ -17,6 +18,9 @@ import {
   takeTurn,
 } from "./games";
 import { createWorld } from "./worlds";
+
+// Worlds import Electron for their file dialogs, which these tests never open
+vi.mock("electron", () => ({ BrowserWindow: {}, dialog: {} }));
 
 // The model-calling step, stubbed so turns can be taken without a model
 vi.mock("./engine/turn", () => ({
@@ -50,7 +54,7 @@ beforeEach(() => {
   setDb(openDatabase(":memory:", migrationsFolder));
 });
 
-/** Seeds a playthrough with one turn per status, numbered from 1 */
+// Seeds a playthrough with one turn per status, numbered from 1
 const seedPlaythrough = (
   statuses: GameStatus[] = [],
   viewedTurn: number | null = null,
@@ -159,8 +163,8 @@ test("load from the current turn, or past it, changes nothing", () => {
 test("load from turn rejects turn numbers below 1 and deletes nothing", () => {
   const id = seedPlaythrough(["active", "active"]);
 
-  expect(() => loadFromTurn(id, 0)).toThrow();
-  expect(() => loadFromTurn(id, -1)).toThrow();
+  expect(() => loadFromTurn(id, 0)).toThrow("Turn numbers start at 1");
+  expect(() => loadFromTurn(id, -1)).toThrow("Turn numbers start at 1");
   expect(getGame(id).turnCount).toBe(2);
 });
 
@@ -243,8 +247,8 @@ test("set viewed turn on the current turn, or past it, follows the current turn"
 test("set viewed turn rejects turn numbers below 1", () => {
   const id = seedPlaythrough(["active", "active"], 1);
 
-  expect(() => setViewedTurn(id, 0)).toThrow();
-  expect(() => setViewedTurn(id, 1.5)).toThrow();
+  expect(() => setViewedTurn(id, 0)).toThrow("Turn numbers start at 1");
+  expect(() => setViewedTurn(id, 1.5)).toThrow("Turn numbers start at 1");
   expect(getGame(id).viewedTurn).toBe(1);
 });
 
@@ -258,12 +262,12 @@ test("set viewed turn does not move the playthrough in the Library", () => {
       title: "Harbour",
       playerName: "Bo",
       initialState: makeState(),
-      updatedAt: new Date(Date.now() + 60_000),
+      updatedAt: new Date("2026-03-02T10:00:00Z"),
     })
     .run();
   getDb()
     .update(games)
-    .set({ updatedAt: new Date(Date.now() - 60_000) })
+    .set({ updatedAt: new Date("2026-03-01T10:00:00Z") })
     .where(eq(games.id, id))
     .run();
 
@@ -274,12 +278,16 @@ test("set viewed turn does not move the playthrough in the Library", () => {
   const after = listGames();
 
   expect(after.map((game) => game.id)).toEqual(["game-2", id]);
+  expect(after.map((game) => game.updatedAt)).toEqual([
+    Date.parse("2026-03-02T10:00:00Z"),
+    Date.parse("2026-03-01T10:00:00Z"),
+  ]);
   expect(after.map((game) => game.updatedAt)).toEqual(
     before.map((game) => game.updatedAt),
   );
 });
 
-test("the Library listing includes each playthrough's viewed turn, clamped to the current turn", () => {
+test("the Library listing includes each playthrough's viewed turn", () => {
   const id = seedPlaythrough(["active", "active", "active"]);
 
   setViewedTurn(id, 2);
@@ -308,7 +316,7 @@ test("taking a turn clears the viewed turn, so the new current turn comes into v
   expect(getGame(id).viewedTurn).toBeNull();
 });
 
-/** Starts a playthrough of a world whose start-of-playthrough trigger adds 1 gold and says the storm breaks */
+// Starts a playthrough of a world whose start-of-playthrough trigger adds 1 gold and says the storm breaks
 const startStormPlaythrough = (
   firstAction = "Look out to sea, <<player_name>>.",
 ) => {
@@ -343,16 +351,20 @@ const startStormPlaythrough = (
   );
 };
 
-/** Waits until no turn is being written for the playthrough */
+// Lets the opening turn written in the background finish. The stubbed model
+// and the in-memory database never wait on a timer or I/O, so it is done once
+// pending promises have run.
 const settled = async (id: string) => {
-  await vi.waitFor(() => {
-    expect(getGame(id).writingTurn).toBe(false);
-  });
+  await setImmediate();
 
-  return getGame(id);
+  const detail = getGame(id);
+
+  expect(detail.writingTurn).toBe(false);
+
+  return detail;
 };
 
-/** A storm playthrough whose opening turn failed, so it has no turns */
+// A storm playthrough whose opening turn failed, so it has no turns
 const startFailedPlaythrough = async () => {
   vi.mocked(playTurn).mockRejectedValueOnce(new Error("The model is offline"));
 
