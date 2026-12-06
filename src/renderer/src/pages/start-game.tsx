@@ -139,7 +139,7 @@ export const CharacterSelect = ({
           disabled={!selected}
           onClick={() => start.mutateAsync().catch(() => undefined)}
         >
-          Begin adventure
+          Start playthrough
         </Button>
       </div>
     </div>

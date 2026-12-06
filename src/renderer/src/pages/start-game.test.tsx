@@ -47,7 +47,7 @@ test("an agent can accept warnings, pick a character and begin", async () => {
     "Choose your character",
     "Character name",
     "Character description",
-    "Begin adventure",
+    "Start playthrough",
   ]) {
     expect(labels, `${label} is missing from the snapshot`).toContain(label);
   }
@@ -66,7 +66,7 @@ test("an agent can accept warnings, pick a character and begin", async () => {
   const begin = await agent.act({
     steps: [
       { ref: "Character name", action: "setValue", args: ["Captain Bo"] },
-      { ref: "Begin adventure", action: "press" },
+      { ref: "Start playthrough", action: "press" },
     ],
   });
 

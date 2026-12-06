@@ -83,7 +83,7 @@ const TriggerEditor = ({
           }}
         />
         <SwitchField
-          label="Fire at start of game"
+          label="Fire at start of playthrough"
           checked={trigger.triggerOnStartOfGame}
           onChange={(triggerOnStartOfGame) => {
             patch({ triggerOnStartOfGame });
@@ -420,7 +420,7 @@ const TriggerEditor = ({
 
         <ChoiceField
           className="max-w-xs"
-          label="Ends the game"
+          label="Ends the playthrough"
           items={ENDING_ITEMS}
           value={effects.endsGame}
           onChange={(value) => {
