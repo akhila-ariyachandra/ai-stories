@@ -2,7 +2,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { openDatabase, setDb } from "./db";
-import { generateWorld, getWorld } from "./worlds";
+import { generateWorld, getWorld, listWorlds } from "./worlds";
 
 type LanguageModelV4CallOptions = Parameters<
   MockLanguageModelV4["doGenerate"]
@@ -154,5 +154,43 @@ describe("generateWorld", () => {
       summary: "Marta lives here.",
       location: "Rell",
     });
+  });
+
+  it("drops a Character that is also an NPC, ignoring case and spaces, and keeps the NPC", async () => {
+    generator.reply = JSON.stringify({
+      ...reply,
+      playableCharacters: [
+        ...reply.playableCharacters,
+        { name: "  marta ", description: "The innkeeper.", skills },
+      ],
+    });
+
+    const { id } = await generateWorld("A sinking harbour city");
+    const { data } = getWorld(id);
+
+    expect(data.characters.map(({ name }) => name)).toEqual([
+      "Ser Aldric",
+      "Vess",
+    ]);
+    expect(data.npcs.map(({ name }) => name)).toEqual([
+      "Marta",
+      "The Harbourmaster",
+      "Old Tom",
+    ]);
+  });
+
+  it("fails and saves nothing when every Character is also an NPC", async () => {
+    generator.reply = JSON.stringify({
+      ...reply,
+      playableCharacters: [
+        { name: "MARTA", description: "The innkeeper.", skills },
+        { name: "old tom", description: "A fisherman.", skills },
+      ],
+    });
+
+    await expect(generateWorld("A sinking harbour city")).rejects.toThrow(
+      /no Characters to play as/,
+    );
+    expect(listWorlds()).toEqual([]);
   });
 });

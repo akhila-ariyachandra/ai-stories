@@ -188,6 +188,16 @@ export const generateWorld = async (prompt: string): Promise<WorldDetail> => {
     prompt,
   });
 
+  const sameName = (name: string) => name.trim().toLowerCase();
+  const npcNames = new Set(output.npcs.map(({ name }) => sameName(name)));
+  const playableCharacters = output.playableCharacters.filter(
+    ({ name }) => !npcNames.has(sameName(name)),
+  );
+
+  if (playableCharacters.length === 0) {
+    throw new Error("The generated world had no Characters to play as");
+  }
+
   return createWorld({
     ...emptyWorld(),
     title: output.title,
@@ -197,7 +207,7 @@ export const generateWorld = async (prompt: string): Promise<WorldDetail> => {
     objective: output.objective,
     authorStyle: output.authorStyle,
     mainInstructions: output.mainInstructions,
-    characters: output.playableCharacters.map((character) => ({
+    characters: playableCharacters.map((character) => ({
       id: newId(),
       name: character.name,
       description: character.description,

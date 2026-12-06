@@ -6,8 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] A Character matching an NPC's name, in any case and with surrounding spaces ignored, is dropped from the saved world
-- [ ] The NPC is kept
-- [ ] If no Characters are left, generation throws a clear error and no world is saved
-- [ ] Tests through the world generator against the mock model, as set up in ticket 01, cover all three
-- [ ] Quality checks and the test suite pass
+- [x] A Character matching an NPC's name, in any case and with surrounding spaces ignored, is dropped from the saved world
+- [x] The NPC is kept
+- [x] If no Characters are left, generation throws a clear error and no world is saved
+- [x] Tests through the world generator against the mock model, as set up in ticket 01, cover all three
+- [x] Quality checks and the test suite pass
