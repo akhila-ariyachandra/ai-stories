@@ -12,4 +12,8 @@
 - [x] Progress while a turn is written shows the paragraphs so far, joined the same way, so the play screen shows each one separately.
 - [x] One pure helper in the prompt module turns a full or partial paragraph list into narration text, and both saving and streaming use it.
 - [x] Prompt unit tests cover the list limits for the opening turn and later turns, the Narration rules wording, and the helper.
-- [ ] Checked by hand against LM Studio: a new playthrough's turns come back as separate paragraphs, nothing is cut off, and there are no more than 10 paragraphs.
+- [x] Checked by hand against LM Studio: a new playthrough's turns come back as separate paragraphs, nothing is cut off, and there are no more than 10 paragraphs.
+
+## Comments
+
+- Checked by hand against LM Studio (cydonia-24b-v4.3): the opening turn and turn 2 each came back as 4 separate paragraphs, and the streamed narration was split into paragraphs as it arrived.
