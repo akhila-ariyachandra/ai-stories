@@ -240,6 +240,51 @@ describe("playTurn", () => {
     expect(storyteller.requests).toHaveLength(2);
   });
 
+  describe("when the storyteller writes a section after the story", () => {
+    const section = "**Character thoughts:**\nMarta fears the keeper.";
+
+    beforeEach(() => {
+      storyteller.replies[1] = `${narration}\n${section}\n`;
+    });
+
+    it("saves only the story as the narration", async () => {
+      const { turn } = await takeTurn();
+
+      expect(turn.outcome).toBe(expectedNarration);
+    });
+
+    it("adds the section to the turn's secret notes, after the wrap-up's", async () => {
+      const { turn } = await takeTurn();
+
+      expect(turn.secretInfo).toBe(`${wrapUp.secretInfo}\n\n${section}`);
+    });
+
+    it("never reports the section while narrating", async () => {
+      const progress: Omit<TurnProgress, "gameId">[] = [];
+
+      await takeTurn({ onProgress: (update) => progress.push(update) });
+
+      for (const update of progress) {
+        expect(update.outcome ?? "").not.toMatch(/thoughts|keeper/i);
+      }
+    });
+
+    it("gives the wrap-up request only the story", async () => {
+      await takeTurn();
+      const wrap = promptText(storyteller.requests[2]);
+
+      expect(wrap).toContain(expectedNarration);
+      expect(wrap).not.toContain("Marta fears the keeper.");
+    });
+
+    it("fails the turn when the narration is only a section", async () => {
+      storyteller.replies[1] = "Secret notes: Marta is lying.\n";
+
+      await expect(takeTurn()).rejects.toThrow("The model wrote no narration");
+      expect(storyteller.requests).toHaveLength(2);
+    });
+  });
+
   it("keeps speech in the narration whole, opening and closing quotes and all", async () => {
     const { turn } = await takeTurn();
 

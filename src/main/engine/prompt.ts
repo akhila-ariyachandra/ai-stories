@@ -118,20 +118,6 @@ const MAX_PARAGRAPHS = 10;
 const minParagraphs = (turnNumber: number) =>
   isOpeningTurn(turnNumber) ? 4 : 3;
 
-/**
- * Turns the storyteller's plain-text narration, finished or still being
- * written, into narration text with a blank line between paragraphs.
- */
-export const narrationFromText = (text: string): string =>
-  text
-    .trimStart()
-    .replace(/^#+[^\n]*/, "")
-    .replace(/^narration:/i, "")
-    .split(/\r?\n/)
-    .map((paragraph) => paragraph.trim())
-    .filter(Boolean)
-    .join("\n\n");
-
 const nonEmptyEnum = (values: string[]) => {
   const [first, ...rest] = values;
 
