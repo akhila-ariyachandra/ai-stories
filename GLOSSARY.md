@@ -12,6 +12,10 @@ _Avoid_: Game, save, adventure, run
 One exchange in a playthrough: the player's action and the story the storyteller writes in response.
 _Avoid_: Message, step, round
 
+**Narration**:
+The story the storyteller writes for a turn, addressed to the player as "you", in the present tense.
+_Avoid_: Outcome, response, message, text
+
 **Opening turn**:
 Turn 1 of a playthrough, which the storyteller writes from the world's background and first action as soon as the playthrough starts.
 _Avoid_: Intro, first step, prologue
