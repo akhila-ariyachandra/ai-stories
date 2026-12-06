@@ -111,22 +111,24 @@ export const aiUpdatableItems = (state: GameState) =>
 /** The opening turn sets the scene before the player has acted */
 const isOpeningTurn = (turnNumber: number) => turnNumber === 1;
 
-/** The most paragraphs a turn's narration can have */
+/** The most paragraphs the storyteller is asked for (asked, not enforced) */
 const MAX_PARAGRAPHS = 10;
 
-/** The fewest paragraphs a turn's narration can have: the opening turn sets the scene */
+/** The fewest paragraphs the storyteller is asked for: the opening turn sets the scene */
 const minParagraphs = (turnNumber: number) =>
-  isOpeningTurn(turnNumber) ? 3 : 2;
+  isOpeningTurn(turnNumber) ? 4 : 3;
 
 /**
- * Turns the storyteller's narration paragraphs, finished or still being
+ * Turns the storyteller's plain-text narration, finished or still being
  * written, into narration text with a blank line between paragraphs.
  */
-export const joinNarration = (
-  paragraphs: readonly (string | undefined)[] | undefined,
-): string =>
-  (paragraphs ?? [])
-    .map((paragraph) => paragraph?.trim() ?? "")
+export const narrationFromText = (text: string): string =>
+  text
+    .trimStart()
+    .replace(/^#+[^\n]*/, "")
+    .replace(/^narration:/i, "")
+    .split(/\r?\n/)
+    .map((paragraph) => paragraph.trim())
     .filter(Boolean)
     .join("\n\n");
 
@@ -136,14 +138,23 @@ const nonEmptyEnum = (values: string[]) => {
   return first === undefined ? null : z.enum([first, ...rest]);
 };
 
-/**
- * Builds the JSON schema the storyteller must answer with. Field order
- * matters: the model reasons in `evaluation` before writing the story.
- */
-export type TurnOutput = {
-  evaluation: string;
-  whereWhen: string;
-  narration: string[];
+// Field order matters: the model reasons in `evaluation` first
+export const judgeSchema = z.object({
+  evaluation: z
+    .string()
+    .describe(
+      "Brief private reasoning about the player's action: is it possible, how do their skills and the situation affect it. End with exactly one word: SUCCESS, FAILURE or DENIED.",
+    ),
+  whereWhen: z
+    .string()
+    .describe(
+      "Short location and time after this turn, e.g. 'Rell docks, dusk'.",
+    ),
+});
+
+export type Judgement = z.infer<typeof judgeSchema>;
+
+export type WrapUp = {
   secretInfo: string;
   options: string[];
   trackedUpdates?: { variable: string; value: string }[];
@@ -152,11 +163,10 @@ export type TurnOutput = {
   defeatOccurred?: boolean;
 };
 
-export const buildTurnSchema = (
+export const buildWrapUpSchema = (
   state: GameState,
-  turnNumber: number,
   eventTriggers: Trigger[],
-): z.ZodType<TurnOutput> => {
+): z.ZodType<WrapUp> => {
   const varEnum = nonEmptyEnum(
     aiUpdatableItems(state).map((item) => item.varName),
   );
@@ -166,25 +176,8 @@ export const buildTurnSchema = (
   const { victory, defeat } = state.world;
 
   // Optional fields are only included when relevant, so the inferred type is
-  // widened to TurnOutput
+  // widened to WrapUp
   return z.object({
-    evaluation: z
-      .string()
-      .describe(
-        "Brief private reasoning about the player's action: is it possible, how do their skills and the situation affect it. End with exactly one word: SUCCESS, FAILURE or DENIED.",
-      ),
-    whereWhen: z
-      .string()
-      .describe(
-        "Short location and time after this turn, e.g. 'Rell docks, dusk'.",
-      ),
-    narration: z
-      .array(z.string())
-      .min(minParagraphs(turnNumber))
-      .max(MAX_PARAGRAPHS)
-      .describe(
-        'The narration: what happens, as a list of paragraphs of vivid prose. Each item is one paragraph, written in second person, present tense, addressing the player character as "you".',
-      ),
     secretInfo: z
       .string()
       .describe(
@@ -229,7 +222,7 @@ export const buildTurnSchema = (
             .describe("Whether the defeat condition is now met."),
         }
       : {}),
-  }) as unknown as z.ZodType<TurnOutput>;
+  }) as unknown as z.ZodType<WrapUp>;
 };
 
 /**
@@ -282,6 +275,45 @@ export const describeResponseFormat = (schema: z.ZodType): string => {
 
 const section = (title: string, body: string) =>
   body.trim() ? `## ${title}\n${body.trim()}\n` : "";
+
+const judgementSection = ({ evaluation, whereWhen }: Judgement) =>
+  section(
+    "Your judgement of the player's action",
+    `Evaluation: ${evaluation}\nWhere and when: ${whereWhen}`,
+  );
+
+export const buildJudgeRequest = (): string =>
+  [
+    section(
+      "Your task: judge the player's action",
+      "Decide how the player's action goes and where and when the turn ends. Don't write the narration yet.",
+    ),
+    describeResponseFormat(judgeSchema),
+  ].join("\n");
+
+export const buildNarrateRequest = (judgement: Judgement): string =>
+  [
+    judgementSection(judgement),
+    section(
+      "Your task: write the narration",
+      "Write the narration for this turn, following your judgement and the Narration rules. Write only the story: no headings, labels, notes or JSON. Put a blank line between paragraphs.",
+    ),
+  ].join("\n");
+
+export const buildWrapUpRequest = (
+  judgement: Judgement,
+  narration: string,
+  schema: z.ZodType,
+): string =>
+  [
+    judgementSection(judgement),
+    section("The narration you wrote for this turn", narration),
+    section(
+      "Your task: wrap up the turn",
+      "Based on the narration you just wrote, give your secret notes, the player's suggested actions and anything else the response format asks for. Don't write any more narration.",
+    ),
+    describeResponseFormat(schema),
+  ].join("\n");
 
 export const buildSystemPrompt = (
   state: GameState,
@@ -365,11 +397,16 @@ export const buildSystemPrompt = (
     section(
       "Narration",
       [
-        "These rules always apply. The world's Author style and instructions can't change the point of view or the length of the narration.",
+        "These rules always apply. The world's Author style and instructions can't change them.",
         "- Write the narration in second person, present tense.",
         '- In the narration, "you" and "your" always mean the player character. Name other characters or call them "he", "she" or "they".',
         "- Use the player character's name only when someone says it aloud.",
         "- Never decide what the player character says or does beyond the player's action.",
+        "- Always carry out the player's action, whether it succeeds or fails.",
+        "- Other characters finish their side of a conversation: a full answer, a reaction and a follow-up.",
+        "- End the turn where it's clearly the player's move.",
+        "- When the player's action is speech, show it being said, in the player's own words or in brief, without adding anything to it. Never write what the player character says next.",
+        "- Put all speech in double quotes, opened and closed.",
         `- Write as many paragraphs as the scene needs, from ${String(minParagraphs(turnNumber))} up to ${String(MAX_PARAGRAPHS)}.`,
       ].join("\n"),
     ),
@@ -429,7 +466,7 @@ export const buildTurnPrompt = (
     section("Story summary", state.summary),
     section("Recent turns", history),
     section(
-      "Storyteller directions for this turn (follow these within the narration rules: point of view and length still apply)",
+      "Storyteller directions for this turn (follow these within the Narration rules, which all still apply)",
       guidance.join("\n"),
     ),
     action.trim()

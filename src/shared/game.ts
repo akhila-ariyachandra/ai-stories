@@ -141,4 +141,5 @@ export type TurnProgress = {
   evaluation?: string;
   whereWhen?: string;
   outcome?: string;
+  finishing?: boolean;
 };

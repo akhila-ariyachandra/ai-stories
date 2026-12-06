@@ -856,6 +856,52 @@ test("taking a turn streams the story on the new turn's page, then shows it as t
   expect(control("Shout")).toBeTruthy();
 });
 
+test("while the turn is wrapped up, the play screen keeps the narration and shows Finishing the turn…, then drops it when the turn is saved", async () => {
+  let finish: (detail: GameDetail) => void = () => undefined;
+  let report: (progress: TurnProgress) => void = () => undefined;
+  const turn = vi.fn(
+    () =>
+      new Promise<GameDetail>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const get = vi.fn(() => Promise.resolve(game));
+  const onProgress = (listener: (progress: TurnProgress) => void) => {
+    report = listener;
+
+    return () => undefined;
+  };
+
+  mockApi({ games: { turn, get, onProgress } });
+  renderWithApp(<GamePage gameId="game-1" />);
+
+  await screen.findByText("Turn 2 of 2");
+
+  const acting = agent.act({
+    steps: [
+      { ref: "Your action", action: "setValue", args: ["Climb the cliff"] },
+      { ref: "Act", action: "press" },
+    ],
+  });
+
+  await screen.findByText("Turn 3 of 3");
+  report({ gameId: "game-1", outcome: "The wind howls." });
+  await screen.findByText("The wind howls.");
+  expect(screen.queryByText("Finishing the turn…")).toBeNull();
+
+  report({ gameId: "game-1", outcome: "The wind howls.", finishing: true });
+  await screen.findByText("Finishing the turn…");
+  expect(screen.getByText("The wind howls.")).toBeTruthy();
+
+  finish(threeTurns);
+
+  const acted = await acting;
+
+  expect(acted.ok, acted.error?.message).toBe(true);
+  await screen.findByRole("button", { name: "Shout" });
+  expect(screen.queryByText("Finishing the turn…")).toBeNull();
+});
+
 test("the play screen opens on the playthrough's saved viewed turn", async () => {
   const get = vi.fn(() => Promise.resolve({ ...threeTurns, viewedTurn: 2 }));
 

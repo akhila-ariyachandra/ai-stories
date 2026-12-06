@@ -5,10 +5,11 @@ import {
   aiUpdatableItems,
   buildSystemPrompt,
   buildTurnPrompt,
-  buildTurnSchema,
+  buildWrapUpSchema,
   describeResponseFormat,
-  joinNarration,
+  judgeSchema,
   mentions,
+  narrationFromText,
   splitList,
   substitute,
   updateKeywordBlocks,
@@ -26,22 +27,46 @@ describe("splitList", () => {
   });
 });
 
-describe("joinNarration", () => {
-  it("joins the paragraphs with a blank line", () => {
+describe("narrationFromText", () => {
+  it("splits at line breaks and joins the paragraphs with a blank line", () => {
     expect(
-      joinNarration(["You wake.", "The lamp is out.", "Something knocks."]),
+      narrationFromText("You wake.\nThe lamp is out.\r\nSomething knocks."),
     ).toBe("You wake.\n\nThe lamp is out.\n\nSomething knocks.");
   });
 
-  it("drops empty and whitespace-only paragraphs", () => {
-    expect(joinNarration(["You wake.", "", "  \n", "The lamp is out."])).toBe(
+  it("trims each paragraph and drops empty ones", () => {
+    expect(
+      narrationFromText("\n  You wake.  \n\n   \n\n\tThe lamp is out.\n\n"),
+    ).toBe("You wake.\n\nThe lamp is out.");
+  });
+
+  it('removes a leading "Narration:" label', () => {
+    expect(narrationFromText("Narration: You wake.\nThe lamp is out.")).toBe(
       "You wake.\n\nThe lamp is out.",
+    );
+    expect(narrationFromText("narration:\n\nYou wake.")).toBe("You wake.");
+  });
+
+  it("removes a leading markdown heading", () => {
+    expect(
+      narrationFromText("## Narration\n\nYou wake.\nThe lamp is out."),
+    ).toBe("You wake.\n\nThe lamp is out.");
+    expect(narrationFromText("\n# Narration\nYou wake.")).toBe("You wake.");
+  });
+
+  it("keeps speech whole, quotes and all", () => {
+    expect(
+      narrationFromText(
+        '"Well," Marta says, "your brother left at dawn."\n\n"Where to?" she asks.',
+      ),
+    ).toBe(
+      '"Well," Marta says, "your brother left at dawn."\n\n"Where to?" she asks.',
     );
   });
 
-  it("turns a partial list, still being written, into the narration so far", () => {
-    expect(joinNarration(undefined)).toBe("");
-    expect(joinNarration(["You wake.", undefined, "The la"])).toBe(
+  it("turns text still being written into the narration so far", () => {
+    expect(narrationFromText("")).toBe("");
+    expect(narrationFromText("You wake.\n\nThe la")).toBe(
       "You wake.\n\nThe la",
     );
   });
@@ -247,27 +272,27 @@ describe("buildTurnPrompt", () => {
 
     expect(prompt).toContain("A storm rolls in.");
     expect(prompt).toMatch(
-      /follow these within the narration rules: point of view and length still apply/,
+      /follow these within the Narration rules, which all still apply/,
     );
   });
 });
 
 describe("buildSystemPrompt", () => {
-  it("asks for as many paragraphs as the scene needs, from 3 up to 10, on the opening turn", () => {
+  it("asks for as many paragraphs as the scene needs, from 4 up to 10, on the opening turn", () => {
     const prompt = buildSystemPrompt(makeState(), 1, [], {});
 
     expect(prompt).toContain(
-      "Write as many paragraphs as the scene needs, from 3 up to 10.",
+      "Write as many paragraphs as the scene needs, from 4 up to 10.",
     );
     expect(prompt).toContain("second person");
     expect(prompt).toContain("present tense");
   });
 
-  it("asks for as many paragraphs as the scene needs, from 2 up to 10, on later turns", () => {
+  it("asks for as many paragraphs as the scene needs, from 3 up to 10, on later turns", () => {
     const prompt = buildSystemPrompt(makeState(), 5, [], {});
 
     expect(prompt).toContain(
-      "Write as many paragraphs as the scene needs, from 2 up to 10.",
+      "Write as many paragraphs as the scene needs, from 3 up to 10.",
     );
   });
 
@@ -307,6 +332,43 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toContain("only when someone says it aloud");
   });
 
+  it.each([
+    {
+      rule: "carries out the player's action",
+      phrase: /always carry out the player's action/i,
+    },
+    {
+      rule: "has other characters finish their side of a conversation",
+      phrase:
+        /finish their side of a conversation: a full answer, a reaction and a follow-up/,
+    },
+    {
+      rule: "ends the turn on the player's move",
+      phrase: /clearly the player's move/,
+    },
+    {
+      rule: "shows the player's speech as said, adding nothing",
+      phrase:
+        /when the player's action is speech, show it being said, in the player's own words or in brief, without adding anything to it/i,
+    },
+    {
+      rule: "never writes what the player character says next",
+      phrase: /never write what the player character says next/i,
+    },
+    {
+      rule: "puts all speech in double quotes",
+      phrase: /all speech in double quotes, opened and closed/i,
+    },
+  ])("Narration rules: $rule", ({ phrase }) => {
+    for (const turnNumber of [1, 5]) {
+      const prompt = buildSystemPrompt(makeState(), turnNumber, [], {});
+      const start = prompt.indexOf("## Narration");
+      const narration = prompt.slice(start, prompt.indexOf("\n## ", start));
+
+      expect(narration).toMatch(phrase);
+    }
+  });
+
   it("tells the storyteller only once not to act for the player character", () => {
     const prompt = buildSystemPrompt(makeState(), 2, [], {});
 
@@ -318,78 +380,114 @@ describe("buildSystemPrompt", () => {
   });
 });
 
-describe("buildTurnSchema", () => {
-  type NarrationField = {
-    type?: string;
-    minItems?: number;
-    maxItems?: number;
-    description?: string;
-    items?: { type?: string };
-  };
-
-  const narrationField = (turnNumber: number): NarrationField => {
-    const schema = z.toJSONSchema(
-      buildTurnSchema(makeState(), turnNumber, []),
-    ) as { properties: Record<string, NarrationField> };
-
-    return schema.properties.narration ?? {};
-  };
-
-  it.each([
-    { turn: "the opening turn", turnNumber: 1, minItems: 3 },
-    { turn: "later turns", turnNumber: 4, minItems: 2 },
-  ])(
-    "asks for a list of $minItems to 10 paragraphs on $turn",
-    ({ turnNumber, minItems }) => {
-      const field = narrationField(turnNumber);
-
-      expect(field.type).toBe("array");
-      expect(field.items?.type).toBe("string");
-      expect(field.minItems).toBe(minItems);
-      expect(field.maxItems).toBe(10);
-    },
+const schemaFields = (schema: z.ZodType) =>
+  Object.keys(
+    (z.toJSONSchema(schema) as { properties: Record<string, unknown> })
+      .properties,
   );
 
-  it("describes each item as one paragraph in second person, present tense", () => {
-    const { description = "" } = narrationField(4);
+describe("judgeSchema", () => {
+  it("asks only for the evaluation and where/when, in that order", () => {
+    expect(schemaFields(judgeSchema)).toEqual(["evaluation", "whereWhen"]);
+  });
+});
 
-    expect(description).toContain("one paragraph");
-    expect(description).toContain("second person");
-    expect(description).toContain("present tense");
-    expect(description).not.toContain("blank line");
+describe("buildWrapUpSchema", () => {
+  type Property = {
+    items?: {
+      enum?: string[];
+      properties?: { variable?: { enum?: string[] } };
+    };
+  };
+  const properties = (schema: z.ZodType) =>
+    (z.toJSONSchema(schema) as { properties: Record<string, Property> })
+      .properties;
+
+  it("asks for the secret notes and suggested actions, and no narration or judgement", () => {
+    expect(schemaFields(buildWrapUpSchema(makeState(), []))).toEqual([
+      "secretInfo",
+      "options",
+    ]);
+  });
+
+  it("offers tracked updates only for items the storyteller may update", () => {
+    const state = makeState({
+      world: {
+        ...makeState().world,
+        trackedItems: [
+          makeItem({ id: "a", varName: "gold", autoUpdate: true }),
+          makeItem({ id: "b", varName: "fame", autoUpdate: false }),
+        ],
+      },
+    });
+
+    expect(
+      properties(buildWrapUpSchema(state, [])).trackedUpdates?.items?.properties
+        ?.variable?.enum,
+    ).toEqual(["gold"]);
+  });
+
+  it("offers event codes only for the event triggers it can watch", () => {
+    const triggers = [makeTrigger({ id: "t1" }), makeTrigger({ id: "t2" })];
+
+    expect(
+      properties(buildWrapUpSchema(makeState(), triggers)).triggeredEvents
+        ?.items?.enum,
+    ).toEqual(["E1", "E2"]);
+  });
+
+  it("asks about victory and defeat only when the world has them", () => {
+    const world = makeState().world;
+    const state = makeState({
+      world: {
+        ...world,
+        victory: { ...world.victory, enabled: true },
+        defeat: { ...world.defeat, enabled: true },
+      },
+    });
+
+    expect(schemaFields(buildWrapUpSchema(state, []))).toEqual([
+      "secretInfo",
+      "options",
+      "victoryAchieved",
+      "defeatOccurred",
+    ]);
   });
 });
 
 describe("describeResponseFormat", () => {
   // LM Studio enforces the format's structure but never shows the model its
   // descriptions, so the instructions have to explain each field
-  it("explains every field of the response format, with its description", () => {
-    const schema = buildTurnSchema(makeState(), 2, []);
-    const { properties } = z.toJSONSchema(schema) as {
-      properties: Record<string, { description?: string }>;
-    };
-    const text = describeResponseFormat(schema);
-
-    expect(text).toContain("## Response format");
-    expect(Object.keys(properties)).toContain("narration");
-
-    for (const [name, field] of Object.entries(properties)) {
-      expect(text).toMatch(new RegExp(`^- ${name}[ :]`, "m"));
-      expect(text).toContain(`: ${field.description ?? ""}`);
-    }
-  });
-
   it.each([
-    { turn: "the opening turn", turnNumber: 1, shape: "list of 3–10 strings" },
-    { turn: "later turns", turnNumber: 2, shape: "list of 2–10 strings" },
+    { request: "judge", schema: judgeSchema },
+    { request: "wrap-up", schema: buildWrapUpSchema(makeState(), []) },
   ])(
-    "tells the model the narration is a $shape on $turn",
-    ({ turnNumber, shape }) => {
-      const text = describeResponseFormat(
-        buildTurnSchema(makeState(), turnNumber, []),
-      );
+    "explains every field of the $request reply, with its description",
+    ({ schema }) => {
+      const { properties } = z.toJSONSchema(schema) as {
+        properties: Record<string, { description?: string }>;
+      };
+      const text = describeResponseFormat(schema);
 
-      expect(text).toContain(`- narration (${shape}): `);
+      expect(text).toContain("## Response format");
+
+      for (const [name, field] of Object.entries(properties)) {
+        expect(text).toMatch(new RegExp(`^- ${name}[ :]`, "m"));
+        expect(text).toContain(`: ${field.description ?? ""}`);
+      }
     },
   );
+
+  it("describes only its own reply's fields", () => {
+    const text = describeResponseFormat(judgeSchema);
+
+    expect(text).not.toContain("options");
+    expect(text).not.toContain("narration");
+  });
+
+  it("tells the model the suggested actions are a list of 3 strings", () => {
+    const text = describeResponseFormat(buildWrapUpSchema(makeState(), []));
+
+    expect(text).toContain("- options (list of 3 strings): ");
+  });
 });
