@@ -4,9 +4,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Player-facing text in the Library, start screen, play screen, dialogs and error messages uses "playthrough" for one run through a world.
-- [ ] "Game" stays only where it doesn't mean a playthrough, if anywhere.
-- [ ] Tests that look things up by visible text or accessible name are updated, and they all pass.
-- [ ] Quality checks pass.
+- [x] Player-facing text in the Library, start screen, play screen, dialogs and error messages uses "playthrough" for one run through a world.
+- [x] "Game" stays only where it doesn't mean a playthrough, if anywhere.
+- [x] Tests that look things up by visible text or accessible name are updated, and they all pass.
+- [x] Quality checks pass.
+
+## Comments
+
+Resolved on the `turn-view` integration branch by commit 8020f8b. Code-review fixes landed in 198d1f9.

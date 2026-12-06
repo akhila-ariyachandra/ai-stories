@@ -1,6 +1,6 @@
 # Turn view: read one turn at a time, and load from an earlier turn
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 

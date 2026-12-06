@@ -4,12 +4,16 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A migration adds the nullable viewed-turn column. Existing playthroughs read back with no viewed turn.
-- [ ] The renderer API, preload bridge and IPC expose **load from turn** (renamed from `rewind`) and no undo. Set viewed turn may stay declared but unimplemented until ticket 04, as long as the build passes.
-- [ ] Load from turn deletes exactly the turns after the given turn in one transaction. It makes that turn current, takes the status from its snapshot (reopening an ended playthrough), clears the viewed turn, treats the current turn as a no-op, and rejects turn numbers below 1. Loading from turn 0 (every turn deleted) stays available internally, for Regenerate turn on turn 1.
-- [ ] The play screen's Undo last turn and Retry last turn behave as before, now going through load from turn.
-- [ ] The store's database connection can be replaced by tests with an in-memory database that has the real migrations applied. Production still opens the user-data file.
-- [ ] Store tests in the Node test project cover every load from turn criterion above, seeding turns directly with no model.
-- [ ] `pnpm knip`, `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm prettier:check` pass.
+- [x] A migration adds the nullable viewed-turn column. Existing playthroughs read back with no viewed turn.
+- [x] The renderer API, preload bridge and IPC expose **load from turn** (renamed from `rewind`) and no undo. Set viewed turn may stay declared but unimplemented until ticket 04, as long as the build passes.
+- [x] Load from turn deletes exactly the turns after the given turn in one transaction. It makes that turn current, takes the status from its snapshot (reopening an ended playthrough), clears the viewed turn, treats the current turn as a no-op, and rejects turn numbers below 1. Loading from turn 0 (every turn deleted) stays available internally, for Regenerate turn on turn 1.
+- [x] The play screen's Undo last turn and Retry last turn behave as before, now going through load from turn.
+- [x] The store's database connection can be replaced by tests with an in-memory database that has the real migrations applied. Production still opens the user-data file.
+- [x] Store tests in the Node test project cover every load from turn criterion above, seeding turns directly with no model.
+- [x] `pnpm knip`, `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm prettier:check` pass.
+
+## Comments
+
+Resolved on the `turn-view` integration branch by commit e043f56. Code-review fixes landed in 198d1f9.

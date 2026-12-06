@@ -4,10 +4,14 @@
 
 **Blocked by:** 02 (One turn per view with navigation)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The playthrough detail includes each turn's state snapshot.
-- [ ] The sidebar reads from the viewed turn's snapshot, or from the starting state before turn 1.
-- [ ] On earlier turns, tracked values are shown read-only even in storyteller mode. On the current turn they stay editable.
-- [ ] The agent-driven play-screen test covers values changing as the viewed turn changes, and read-only versus editable values in storyteller mode.
-- [ ] Quality checks pass.
+- [x] The playthrough detail includes each turn's state snapshot.
+- [x] The sidebar reads from the viewed turn's snapshot, or from the starting state before turn 1.
+- [x] On earlier turns, tracked values are shown read-only even in storyteller mode. On the current turn they stay editable.
+- [x] The agent-driven play-screen test covers values changing as the viewed turn changes, and read-only versus editable values in storyteller mode.
+- [x] Quality checks pass.
+
+## Comments
+
+Resolved on the `turn-view` integration branch by commit f197f28. Code-review fixes landed in 198d1f9.
