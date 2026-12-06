@@ -535,7 +535,7 @@ test("the confirmation counts a single deleted turn", async () => {
   ).toBeTruthy();
 });
 
-test("an agent can act, follow a suggestion, direct the story and regenerate", async () => {
+test("an agent can act, follow a suggested action, direct the story and regenerate", async () => {
   const turn = vi.fn(() => Promise.resolve(game));
   const setTracked = vi.fn(() => Promise.resolve(game));
 
@@ -690,6 +690,27 @@ test("pressing a suggested action fills the action box without taking a turn, an
       guidance: "A storm hits",
     });
   });
+});
+
+test("suggested actions can't be pressed while a turn is being written", async () => {
+  const turn = vi.fn(() => new Promise<GameDetail>(() => undefined));
+
+  mockApi({ games: { turn } });
+  renderWithApp(<PlayView game={game} />);
+
+  const box = screen.getByRole<HTMLTextAreaElement>("textbox", {
+    name: "Your action",
+  });
+
+  fireEvent.input(box, { target: { value: "Build a raft" } });
+  fireEvent.keyDown(box, { key: "Enter" });
+  await screen.findByText("The storyteller is thinking…");
+
+  const suggestion = control("Climb the cliff");
+
+  expect(!suggestion || suggestion.disabled).toBe(true);
+  expect(box.value).toBe("Build a raft");
+  expect(turn).toHaveBeenCalledTimes(1);
 });
 
 test("on turn 1, regenerating plays turn 1 again from the start", async () => {

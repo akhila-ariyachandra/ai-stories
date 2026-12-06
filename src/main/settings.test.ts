@@ -34,3 +34,13 @@ test("saved settings are kept", () => {
     temperature: 1,
   });
 });
+
+test("a setting saved as empty falls back to its default", () => {
+  updateSettings({
+    ...DEFAULT_SETTINGS,
+    model: null,
+    temperature: undefined,
+  } as unknown as Settings);
+
+  expect(getSettings()).toEqual(DEFAULT_SETTINGS);
+});

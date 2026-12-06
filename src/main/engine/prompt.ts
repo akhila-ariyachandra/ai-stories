@@ -236,12 +236,45 @@ export const buildTurnSchema = (
  * Explains each field of the response format to the storyteller. LM Studio
  * enforces the format's structure, but the model never sees its descriptions.
  */
+type JsonSchemaField = {
+  type?: string;
+  description?: string;
+  items?: { type?: string };
+  minItems?: number;
+  maxItems?: number;
+};
+
+const itemLimits = ({ minItems, maxItems }: JsonSchemaField): string => {
+  if (minItems !== undefined && maxItems !== undefined) {
+    return minItems === maxItems
+      ? `${String(minItems)} `
+      : `${String(minItems)}–${String(maxItems)} `;
+  }
+  if (minItems !== undefined) {
+    return `at least ${String(minItems)} `;
+  }
+  if (maxItems !== undefined) {
+    return `up to ${String(maxItems)} `;
+  }
+
+  return "";
+};
+
+/** A field's shape, for lists only: the model can't see the schema's limits */
+const fieldShape = (field: JsonSchemaField): string =>
+  field.type === "array"
+    ? ` (list of ${itemLimits(field)}${field.items?.type ?? "item"}s)`
+    : "";
+
 export const describeResponseFormat = (schema: z.ZodType): string => {
   const { properties = {} } = z.toJSONSchema(schema) as {
-    properties?: Record<string, { description?: string }>;
+    properties?: Record<string, JsonSchemaField>;
   };
   const fields = Object.entries(properties)
-    .map(([name, field]) => `- ${name}: ${field.description ?? ""}`)
+    .map(
+      ([name, field]) =>
+        `- ${name}${fieldShape(field)}: ${field.description ?? ""}`,
+    )
     .join("\n");
 
   return `## Response format\nAnswer with a JSON object with these fields, in this order:\n${fields}\n`;

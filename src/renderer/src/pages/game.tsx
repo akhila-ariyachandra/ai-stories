@@ -15,7 +15,7 @@ import {
   NumberInputControl,
   NumberInputGroup,
 } from "@ui-sdk/react/number-input";
-import { Textarea } from "@ui-sdk/react/textarea";
+import { createInputController, Textarea } from "@ui-sdk/react/textarea";
 import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -400,9 +400,7 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
   const { viewedTurn, followCurrentTurn, goToTurn } = useViewedTurn(game);
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const actionRef = useRef<HTMLTextAreaElement>(null);
-  // Counts suggested actions put in the action box, to focus it after each
-  const [actionFills, setActionFills] = useState(0);
+  const [actionBox] = useState(createInputController);
 
   useEffect(
     () =>
@@ -494,19 +492,9 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
 
   /** Puts a suggested action in the action box, ready to edit or send */
   const fillAction = (option: string) => {
-    setAction(option);
-    setActionFills((count) => count + 1);
+    actionBox.setValue(option);
+    actionBox.focus();
   };
-
-  // Once the filled text renders, the cursor can go after it
-  useEffect(() => {
-    const box = actionRef.current;
-
-    if (actionFills > 0 && box) {
-      box.focus();
-      box.setSelectionRange(box.value.length, box.value.length);
-    }
-  }, [actionFills]);
 
   const loadFromViewed = () => {
     const deleted = currentTurnNumber - viewedTurn;
@@ -679,6 +667,7 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
                     <Button
                       key={option}
                       className="h-auto justify-start py-1.5 text-left whitespace-normal"
+                      disabled={busy}
                       onClick={() => {
                         fillAction(option);
                       }}
@@ -692,7 +681,7 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
                 <Field className="flex-1">
                   <FieldLabel className="sr-only">Your action</FieldLabel>
                   <Textarea
-                    ref={actionRef}
+                    controller={actionBox}
                     autoResize
                     className="max-h-48"
                     placeholder="What do you do? (Enter to act, Shift+Enter for a new line)"

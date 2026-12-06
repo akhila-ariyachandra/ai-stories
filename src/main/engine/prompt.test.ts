@@ -335,22 +335,20 @@ describe("buildTurnSchema", () => {
     return schema.properties.narration ?? {};
   };
 
-  it("asks for a list of 3 to 10 paragraphs on the opening turn", () => {
-    const field = narrationField(1);
+  it.each([
+    { turn: "the opening turn", turnNumber: 1, minItems: 3 },
+    { turn: "later turns", turnNumber: 4, minItems: 2 },
+  ])(
+    "asks for a list of $minItems to 10 paragraphs on $turn",
+    ({ turnNumber, minItems }) => {
+      const field = narrationField(turnNumber);
 
-    expect(field.type).toBe("array");
-    expect(field.items?.type).toBe("string");
-    expect(field.minItems).toBe(3);
-    expect(field.maxItems).toBe(10);
-  });
-
-  it("asks for a list of 2 to 10 paragraphs on later turns", () => {
-    const field = narrationField(4);
-
-    expect(field.type).toBe("array");
-    expect(field.minItems).toBe(2);
-    expect(field.maxItems).toBe(10);
-  });
+      expect(field.type).toBe("array");
+      expect(field.items?.type).toBe("string");
+      expect(field.minItems).toBe(minItems);
+      expect(field.maxItems).toBe(10);
+    },
+  );
 
   it("describes each item as one paragraph in second person, present tense", () => {
     const { description = "" } = narrationField(4);
@@ -376,7 +374,22 @@ describe("describeResponseFormat", () => {
     expect(Object.keys(properties)).toContain("narration");
 
     for (const [name, field] of Object.entries(properties)) {
-      expect(text).toContain(`- ${name}: ${field.description ?? ""}`);
+      expect(text).toMatch(new RegExp(`^- ${name}[ :]`, "m"));
+      expect(text).toContain(`: ${field.description ?? ""}`);
     }
   });
+
+  it.each([
+    { turn: "the opening turn", turnNumber: 1, shape: "list of 3–10 strings" },
+    { turn: "later turns", turnNumber: 2, shape: "list of 2–10 strings" },
+  ])(
+    "tells the model the narration is a $shape on $turn",
+    ({ turnNumber, shape }) => {
+      const text = describeResponseFormat(
+        buildTurnSchema(makeState(), turnNumber, []),
+      );
+
+      expect(text).toContain(`- narration (${shape}): `);
+    },
+  );
 });
