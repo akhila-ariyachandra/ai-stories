@@ -6,13 +6,13 @@
 
 **Status:** ready-for-agent
 
-- [ ] The generator's instructions include the "Response format" section, built from its schema by the existing response-format helper
-- [ ] The instructions say who Characters and NPCs are, that no one is in both, and that the Background and First action fit any Character
-- [ ] The reply's Characters list is called `playableCharacters` and holds 2–3 Characters. The NPC list holds 3–6
-- [ ] The Background and First action descriptions say they fit any Character and never name or describe one
-- [ ] The saved world is the same shape as before: Characters in its Characters, NPCs in its NPCs
-- [ ] New tests generate a world against the AI SDK's mock language model, using the test database the games tests use, and cover:
+- [x] The generator's instructions include the "Response format" section, built from its schema by the existing response-format helper
+- [x] The instructions say who Characters and NPCs are, that no one is in both, and that the Background and First action fit any Character
+- [x] The reply's Characters list is called `playableCharacters` and holds 2–3 Characters. The NPC list holds 3–6
+- [x] The Background and First action descriptions say they fit any Character and never name or describe one
+- [x] The saved world is the same shape as before: Characters in its Characters, NPCs in its NPCs
+- [x] New tests generate a world against the AI SDK's mock language model, using the test database the games tests use, and cover:
   - the instructions
   - the saved Characters and NPCs
 - [ ] Hand check against LM Studio: generate two or three worlds from different ideas. Every Character is someone to play as, no NPC appears among them, and the Background doesn't describe one particular Character. Record the results under a `## Comments` section in this ticket
-- [ ] Quality checks and the test suite pass
+- [x] Quality checks and the test suite pass
