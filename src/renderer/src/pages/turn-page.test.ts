@@ -44,6 +44,7 @@ const game: GameDetail = {
   status: "active",
   turnCount: 3,
   viewedTurn: null,
+  openingTurnError: null,
   createdAt: 0,
   updatedAt: 0,
   initialState: stateWith("15"),

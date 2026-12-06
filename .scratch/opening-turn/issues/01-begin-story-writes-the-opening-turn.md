@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] A playthrough with no turns shows Begin story, and no turn navigation, action box, suggestions, Regenerate turn or Load from this turn. Its tracked values are read-only.
 - [ ] The play screen never shows the Background, and never fills the action box with the First action.

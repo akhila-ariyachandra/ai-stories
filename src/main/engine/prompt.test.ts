@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   aiUpdatableItems,
+  buildTurnPrompt,
   mentions,
   splitList,
   substitute,
@@ -168,5 +169,22 @@ describe("aiUpdatableItems", () => {
       "public",
       "ai",
     ]);
+  });
+});
+
+describe("buildTurnPrompt", () => {
+  it("gives the player's action", () => {
+    expect(buildTurnPrompt(makeState(), [], "Look around.", [])).toContain(
+      "## The player's action\nLook around.",
+    );
+  });
+
+  it("asks the storyteller to begin the story from the background when there is no action", () => {
+    const prompt = buildTurnPrompt(makeState(), [], "  ", []);
+
+    expect(prompt).not.toContain("The player's action");
+    expect(prompt).toContain(
+      "## Begin the story\nThe player has not acted yet. Open the story from the background.",
+    );
   });
 });

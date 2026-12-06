@@ -41,6 +41,7 @@ const game: GameDetail = {
   createdAt: 0,
   updatedAt: 0,
   viewedTurn: null,
+  openingTurnError: null,
   initialState: { ...state, tracked: { hp: "15" } },
   state,
   turns: [
@@ -153,7 +154,7 @@ test("one turn shows at a time, and an agent can move to the previous, next and 
 
   await pressed("Previous turn");
   await screen.findByText("Turn 1 of 3");
-  expect(screen.getByText("An island at dawn.")).toBeTruthy();
+  expect(screen.queryByText("An island at dawn.")).toBeNull();
   expect(screen.getByText("Sand everywhere.")).toBeTruthy();
   expect(control("Previous turn")?.disabled).toBe(true);
 
@@ -291,29 +292,84 @@ test("an ended playthrough can be browsed, and shows its ending on the current t
   expect(screen.getByText("Waves crash.")).toBeTruthy();
 });
 
-test("before the first turn, the opening text and the action box show without navigation", () => {
-  const world = {
-    ...state.world,
-    background: "An island at dawn.",
-    firstAction: "Open your eyes",
-  };
+/** The playthrough before its opening turn, in a world with a background and a first action */
+const notStarted: GameDetail = {
+  ...game,
+  turnCount: 0,
+  turns: [],
+  state: {
+    ...state,
+    world: {
+      ...state.world,
+      background: "An island at dawn.",
+      firstAction: "Open your eyes",
+    },
+  },
+};
 
+test("a playthrough with no turns offers Begin story, without the background, navigation, action box or editable values", async () => {
   mockApi();
+  renderWithApp(<PlayView game={notStarted} />);
+
+  expect(control("Begin story")).toBeTruthy();
+  expect(screen.queryByText("An island at dawn.")).toBeNull();
+  expect(screen.queryByText("Open your eyes")).toBeNull();
+  expect(control("Your action")).toBeUndefined();
+  expect(control("Act")).toBeUndefined();
+  expect(control("Previous turn")).toBeUndefined();
+  expect(control("Regenerate turn")).toBeUndefined();
+  expect(control("Load from this turn")).toBeUndefined();
+
+  const storyteller = await agent.act({
+    steps: [{ ref: "Storyteller mode", action: "setChecked", args: [true] }],
+  });
+
+  expect(storyteller.ok, storyteller.error?.message).toBe(true);
+  expect(control("Health")).toBeUndefined();
+});
+
+test("an agent can begin the story without approval, and the opening turn shows as the current turn with its action", async () => {
+  const beginStory = vi.fn(() => Promise.resolve(firstTurnOnly));
+
+  mockApi({
+    games: {
+      get: () => Promise.resolve(notStarted),
+      beginStory,
+      list: () => Promise.resolve([]),
+    },
+  });
+  renderWithApp(<GamePage gameId="game-1" />);
+
+  await screen.findByRole("button", { name: "Begin story" });
+  await pressed("Begin story");
+
+  expect(beginStory).toHaveBeenCalledWith("game-1");
+  expect(await screen.findByText("Sand everywhere.")).toBeTruthy();
+  expect(screen.getByText("Wake up")).toBeTruthy();
+  expect(screen.getByText("Turn 1 of 1")).toBeTruthy();
+  expect(control("Stand up")).toBeTruthy();
+  expect(control("Your action")).toBeTruthy();
+  expect(control("Begin story")).toBeUndefined();
+});
+
+test("a failed opening turn shows its error beside Begin story", async () => {
+  const beginStory = vi.fn(() =>
+    Promise.reject(new Error("LM Studio is not running")),
+  );
+
+  mockApi({ games: { beginStory } });
   renderWithApp(
     <PlayView
-      game={{
-        ...game,
-        turnCount: 0,
-        turns: [],
-        state: { ...state, world },
-      }}
+      game={{ ...notStarted, openingTurnError: "The model is offline" }}
     />,
   );
 
-  expect(screen.getByText("An island at dawn.")).toBeTruthy();
-  expect(control("Your action")).toBeTruthy();
-  expect(control("Previous turn")).toBeUndefined();
-  expect(control("Regenerate turn")).toBeUndefined();
+  expect(screen.getByText(/The model is offline/)).toBeTruthy();
+
+  await pressed("Begin story");
+
+  expect(await screen.findByText(/LM Studio is not running/)).toBeTruthy();
+  expect(control("Begin story")).toBeTruthy();
 });
 
 test("an agent can go to a turn by number, and turns outside the story are refused", async () => {

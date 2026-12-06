@@ -96,6 +96,8 @@ export type GameDetail = GameSummary & {
   /** The playthrough as it stands after the current turn */
   state: GameState;
   turns: TurnRecord[];
+  /** Why the last attempt to write the opening turn failed, until the next attempt */
+  openingTurnError: string | null;
 };
 
 export type WorldSummary = {

@@ -331,7 +331,7 @@ export const buildTurnPrompt = (
     .map((turn) =>
       [
         `### Turn ${String(turn.turnNumber)}${turn.whereWhen ? ` (${turn.whereWhen})` : ""}`,
-        `Player: ${turn.playerAction}`,
+        turn.playerAction.trim() && `Player: ${turn.playerAction}`,
         `Story: ${turn.outcome}`,
         turn.scriptedText && turn.scriptedText,
         turn.secretInfo && `Secret notes: ${turn.secretInfo}`,
@@ -348,7 +348,9 @@ export const buildTurnPrompt = (
       "Storyteller directions for this turn (follow these)",
       guidance.join("\n"),
     ),
-    `## The player's action\n${action}`,
+    action.trim()
+      ? `## The player's action\n${action}`
+      : "## Begin the story\nThe player has not acted yet. Open the story from the background.",
   ]
     .filter(Boolean)
     .join("\n");

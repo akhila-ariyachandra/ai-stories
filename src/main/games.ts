@@ -12,6 +12,7 @@ import { newId } from "@shared/world";
 import { and, asc, desc, eq, gt, max, sql } from "drizzle-orm";
 import { getDb } from "./db";
 import { games, turns } from "./db/schema";
+import { substitute } from "./engine/prompt";
 import { summarize } from "./engine/summary";
 import { runTriggers } from "./engine/triggers";
 import { playTurn } from "./engine/turn";
@@ -148,6 +149,7 @@ export const getGame = (id: string): GameDetail => {
     initialState: row.initialState,
     state,
     turns: turnRows.map(toTurn),
+    openingTurnError: openingTurnErrors.get(id) ?? null,
   };
 };
 
@@ -243,14 +245,20 @@ const deleteTurnsAfter = (
 /** Games currently generating a turn, to reject double submissions */
 const busy = new Set<string>();
 
+/** Why each playthrough's last attempt at its opening turn failed, kept until the next attempt */
+const openingTurnErrors = new Map<string, string>();
+
+const assertNotBusy = (gameId: string): void => {
+  if (busy.has(gameId)) {
+    throw new Error("A turn is already being generated for this playthrough");
+  }
+};
+
 export const takeTurn = async (
   input: TurnInput,
   onProgress: (progress: TurnProgress) => void,
 ): Promise<GameDetail> => {
-  if (busy.has(input.gameId)) {
-    throw new Error("A turn is already being generated for this playthrough");
-  }
-
+  assertNotBusy(input.gameId);
   busy.add(input.gameId);
 
   try {
@@ -341,6 +349,39 @@ export const takeTurn = async (
     return getGame(input.gameId);
   } finally {
     busy.delete(input.gameId);
+  }
+};
+
+/** Writes the opening turn of a playthrough with no turns, from the world's first action */
+export const beginStory = async (
+  gameId: string,
+  onProgress: (progress: TurnProgress) => void,
+): Promise<GameDetail> => {
+  assertNotBusy(gameId);
+
+  if (currentTurnNumber(gameId) > 0) {
+    throw new Error("This story has already begun");
+  }
+
+  const { initialState } = getGame(gameId);
+
+  openingTurnErrors.delete(gameId);
+
+  try {
+    return await takeTurn(
+      {
+        gameId,
+        action: substitute(initialState.world.firstAction, initialState, 1),
+        guidance: "",
+      },
+      onProgress,
+    );
+  } catch (error) {
+    openingTurnErrors.set(
+      gameId,
+      error instanceof Error ? error.message : String(error),
+    );
+    throw error;
   }
 };
 

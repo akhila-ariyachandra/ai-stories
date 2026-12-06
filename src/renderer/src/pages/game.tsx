@@ -52,9 +52,11 @@ const Turn = ({
   storyteller: boolean;
 }) => (
   <article className="flex flex-col gap-3">
-    <p className="border-l-2 border-amber-500/60 pl-3 text-stone-400 italic">
-      {turn.playerAction}
-    </p>
+    {turn.playerAction ? (
+      <p className="border-l-2 border-amber-500/60 pl-3 text-stone-400 italic">
+        {turn.playerAction}
+      </p>
+    ) : null}
     {turn.whereWhen ? (
       <p className="text-xs tracking-wide text-stone-500 uppercase">
         {turn.whereWhen}
@@ -391,9 +393,7 @@ const TurnNavigation = ({
 
 export const PlayView = ({ game }: { game: GameDetail }) => {
   const queryClient = useQueryClient();
-  const [action, setAction] = useState(
-    game.turns.length === 0 ? game.state.world.firstAction : "",
-  );
+  const [action, setAction] = useState("");
   const [guidance, setGuidance] = useState("");
   const [storyteller, setStoryteller] = useState(false);
   const [progress, setProgress] = useState<TurnProgress | null>(null);
@@ -411,19 +411,28 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
     [game.id],
   );
 
+  /** Shows a newly written turn as the current turn */
+  const showWrittenTurn = async (detail: GameDetail) => {
+    queryClient.setQueryData(["game", game.id], detail);
+    followCurrentTurn();
+    setAction("");
+    setGuidance("");
+    await queryClient.invalidateQueries({ queryKey: ["games"] });
+  };
   const turn = useMutation({
     mutationFn: (value: {
       action: string;
       guidance: string;
       loadFromTurn?: number;
     }) => window.api.games.turn({ gameId: game.id, ...value }),
-    onSuccess: async (detail) => {
-      queryClient.setQueryData(["game", game.id], detail);
-      followCurrentTurn();
-      setAction("");
-      setGuidance("");
-      await queryClient.invalidateQueries({ queryKey: ["games"] });
+    onSuccess: showWrittenTurn,
+    onSettled: () => {
+      setProgress(null);
     },
+  });
+  const begin = useMutation({
+    mutationFn: () => window.api.games.beginStory(game.id),
+    onSuccess: showWrittenTurn,
     onSettled: () => {
       setProgress(null);
     },
@@ -440,13 +449,16 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
 
   const currentTurnNumber = game.turns.length;
   const currentTurn = game.turns.at(-1);
-  const turnBeingWritten = turn.isPending
-    ? (turn.variables.loadFromTurn ?? currentTurnNumber) + 1
-    : null;
+  const turnBeingWritten = begin.isPending
+    ? 1
+    : turn.isPending
+      ? (turn.variables.loadFromTurn ?? currentTurnNumber) + 1
+      : null;
+  const writing = turnBeingWritten !== null;
   const page = turnPage(game, viewedTurn, turnBeingWritten);
   const onCurrent = page.isCurrentTurn;
   const outcomeLength = progress?.outcome?.length ?? 0;
-  const busy = turn.isPending || load.isPending;
+  const busy = writing || load.isPending;
   const ended = game.state.status !== "active";
 
   useEffect(() => {
@@ -528,12 +540,6 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
 
         <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 py-8">
           <div className="mx-auto flex max-w-3xl flex-col gap-10">
-            {page.turnNumber <= 1 && game.state.world.background ? (
-              <Prose
-                text={game.state.world.background}
-                className="text-stone-300"
-              />
-            ) : null}
             {page.turn ? (
               <Turn
                 key={page.turn.id}
@@ -541,11 +547,13 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
                 storyteller={storyteller}
               />
             ) : null}
-            {turn.isPending ? (
+            {writing ? (
               <article aria-busy="true" className="flex flex-col gap-3">
-                <p className="border-l-2 border-amber-500/60 pl-3 text-stone-400 italic">
-                  {turn.variables.action}
-                </p>
+                {turn.isPending && turn.variables.action ? (
+                  <p className="border-l-2 border-amber-500/60 pl-3 text-stone-400 italic">
+                    {turn.variables.action}
+                  </p>
+                ) : null}
                 {storyteller && progress?.evaluation ? (
                   <p className="rounded-md bg-stone-900 px-3 py-2 text-sm text-sky-300">
                     {progress.evaluation}
@@ -587,6 +595,27 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
           </div>
         </div>
 
+        {!currentTurn && !writing ? (
+          <div className="border-t border-stone-800 px-6 py-4">
+            <div className="mx-auto flex max-w-3xl flex-col items-start gap-3">
+              <ErrorMessage
+                error={
+                  begin.error ??
+                  (game.openingTurnError && new Error(game.openingTurnError))
+                }
+              />
+              <Button
+                data-variant="solid"
+                onClick={() => {
+                  begin.mutate();
+                }}
+              >
+                Begin story
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
         {page.turn && !onCurrent ? (
           <div className="border-t border-stone-800 px-6 py-4">
             <div className="mx-auto flex max-w-3xl flex-col items-start gap-3">
@@ -606,7 +635,7 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
           </div>
         ) : null}
 
-        {(onCurrent || turn.isPending) && !ended ? (
+        {(page.turn ? onCurrent : turn.isPending) && !ended ? (
           <div className="border-t border-stone-800 px-6 py-4">
             <div className="mx-auto flex max-w-3xl flex-col gap-3">
               <ErrorMessage error={turn.error} />
@@ -667,7 +696,7 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
         gameId={game.id}
         state={page.sidebarState}
         storyteller={storyteller}
-        editable={onCurrent}
+        editable={onCurrent && currentTurn !== undefined}
       />
     </div>
   );

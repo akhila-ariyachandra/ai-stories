@@ -46,6 +46,8 @@ export type Api = {
     start: (input: StartGameInput) => Promise<GameDetail>;
     remove: (id: string) => Promise<void>;
     turn: (input: TurnInput) => Promise<GameDetail>;
+    /** Writes the opening turn of a playthrough with no turns */
+    beginStory: (gameId: string) => Promise<GameDetail>;
     /** Makes an earlier turn the current turn by permanently deleting every turn after it */
     loadFromTurn: (gameId: string, turnNumber: number) => Promise<GameDetail>;
     /** Saves the viewed turn */
@@ -81,6 +83,7 @@ export const CHANNELS = {
   gamesStart: "games:start",
   gamesRemove: "games:remove",
   gamesTurn: "games:turn",
+  gamesBeginStory: "games:beginStory",
   gamesLoadFromTurn: "games:loadFromTurn",
   gamesSetViewedTurn: "games:setViewedTurn",
   gamesSetTracked: "games:setTracked",

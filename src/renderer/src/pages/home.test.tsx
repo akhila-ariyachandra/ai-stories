@@ -34,3 +34,16 @@ test("the Continue card says which turn is being read, or just the turn number o
   expect(screen.getByText(/Bo · turn 9 ·/)).toBeTruthy();
   expect(screen.queryByText(/Bo · Reading turn/)).toBeNull();
 });
+
+test("the Continue card says a playthrough with no turns is not started", async () => {
+  mockApi({
+    worlds: { list: () => Promise.resolve([]) },
+    games: {
+      list: () => Promise.resolve([playthrough({ turnCount: 0 })]),
+    },
+  });
+  renderWithApp(<HomePage />);
+
+  expect(await screen.findByText(/Ann · Not started ·/)).toBeTruthy();
+  expect(screen.queryByText(/turn 0/)).toBeNull();
+});

@@ -24,6 +24,7 @@ const api: Api = {
     start: invoke(CHANNELS.gamesStart),
     remove: invoke(CHANNELS.gamesRemove),
     turn: invoke(CHANNELS.gamesTurn),
+    beginStory: invoke(CHANNELS.gamesBeginStory),
     loadFromTurn: invoke(CHANNELS.gamesLoadFromTurn),
     setViewedTurn: invoke(CHANNELS.gamesSetViewedTurn),
     setTracked: invoke(CHANNELS.gamesSetTracked),

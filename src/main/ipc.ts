@@ -1,8 +1,9 @@
 import { CHANNELS, type StartGameInput, type TurnInput } from "@shared/api";
-import type { Settings, ViewedTurn } from "@shared/game";
+import type { Settings, TurnProgress, ViewedTurn } from "@shared/game";
 import type { World } from "@shared/world";
-import { ipcMain } from "electron";
+import { ipcMain, type WebContents } from "electron";
 import {
+  beginStory,
   getGame,
   listGames,
   loadFromTurn,
@@ -24,6 +25,13 @@ import {
   removeWorld,
   updateWorld,
 } from "./worlds";
+
+/** Streams a turn's progress to the window that asked for it, while it's open */
+const sendProgress = (sender: WebContents) => (progress: TurnProgress) => {
+  if (!sender.isDestroyed()) {
+    sender.send(CHANNELS.gamesProgress, progress);
+  }
+};
 
 export const registerIpc = (): void => {
   ipcMain.handle(CHANNELS.worldsList, () => listWorlds());
@@ -50,11 +58,10 @@ export const registerIpc = (): void => {
     removeGame(id);
   });
   ipcMain.handle(CHANNELS.gamesTurn, (event, input: TurnInput) =>
-    takeTurn(input, (progress) => {
-      if (!event.sender.isDestroyed()) {
-        event.sender.send(CHANNELS.gamesProgress, progress);
-      }
-    }),
+    takeTurn(input, sendProgress(event.sender)),
+  );
+  ipcMain.handle(CHANNELS.gamesBeginStory, (event, gameId: string) =>
+    beginStory(gameId, sendProgress(event.sender)),
   );
   ipcMain.handle(
     CHANNELS.gamesLoadFromTurn,

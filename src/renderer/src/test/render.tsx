@@ -31,6 +31,7 @@ export const mockApi = (overrides: DeepPartial<Api> = {}): Api => {
       start: unexpected("games.start"),
       remove: unexpected("games.remove"),
       turn: unexpected("games.turn"),
+      beginStory: unexpected("games.beginStory"),
       loadFromTurn: unexpected("games.loadFromTurn"),
       setViewedTurn: unexpected("games.setViewedTurn"),
       setTracked: unexpected("games.setTracked"),
