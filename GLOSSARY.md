@@ -12,6 +12,10 @@ _Avoid_: Game, save, adventure, run
 One exchange in a playthrough: the player's action and the story the storyteller writes in response.
 _Avoid_: Message, step, round
 
+**Opening turn**:
+Turn 1 of a playthrough, which the storyteller writes from the world's background and first action as soon as the playthrough starts.
+_Avoid_: Intro, first step, prologue
+
 **Current turn**:
 The newest turn of a playthrough, and the only one the player can act from.
 _Avoid_: Latest turn, last turn, live turn
@@ -27,3 +31,17 @@ _Avoid_: Reload, rewind, revert, undo, branch
 **Regenerate turn**:
 Replacing the current turn with a fresh one written from the same action.
 _Avoid_: Retry, reroll
+
+## Designing a world
+
+**Background**:
+The world's story setup, which the storyteller always knows and the player never reads directly.
+_Avoid_: Story, description, intro
+
+**Description**:
+The player-facing blurb that introduces a world in the Library, which the storyteller never sees.
+_Avoid_: Summary, background
+
+**First action**:
+The action the world sends on the player's behalf to write the opening turn.
+_Avoid_: First input, starting prompt
