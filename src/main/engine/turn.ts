@@ -12,6 +12,7 @@ import {
   buildTurnPrompt,
   buildTurnSchema,
   describeResponseFormat,
+  joinNarration,
   mentions,
   splitList,
   substitute,
@@ -83,7 +84,7 @@ export const playTurn = async ({
     onProgress({
       evaluation: partial.evaluation,
       whereWhen: partial.whereWhen,
-      outcome: partial.narration,
+      outcome: joinNarration(partial.narration),
     });
   }
 
@@ -96,6 +97,7 @@ export const playTurn = async ({
   }
 
   const output = await result.output;
+  const narration = joinNarration(output.narration);
 
   // Tracked item updates from the storyteller
   const tracked = { ...state.tracked };
@@ -124,7 +126,7 @@ export const playTurn = async ({
   }
 
   // NPCs who have now appeared get their full details sent from now on
-  const storyText = `${action}\n${output.narration}`;
+  const storyText = `${action}\n${narration}`;
   const npcs = state.npcs.map((npc) =>
     npc.introduced ||
     !mentions(storyText, [npc.name, ...splitList(npc.aliases)].filter(Boolean))
@@ -190,7 +192,7 @@ export const playTurn = async ({
       guidance,
       evaluation: output.evaluation,
       whereWhen: output.whereWhen,
-      outcome: output.narration,
+      outcome: narration,
       secretInfo: output.secretInfo,
       scriptedText: scriptedText.filter(Boolean).join("\n\n"),
       options: output.options.slice(0, 3),

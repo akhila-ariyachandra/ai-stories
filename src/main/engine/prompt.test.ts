@@ -7,6 +7,7 @@ import {
   buildTurnPrompt,
   buildTurnSchema,
   describeResponseFormat,
+  joinNarration,
   mentions,
   splitList,
   substitute,
@@ -22,6 +23,27 @@ describe("splitList", () => {
       "lighthouse",
       "keeper",
     ]);
+  });
+});
+
+describe("joinNarration", () => {
+  it("joins the paragraphs with a blank line", () => {
+    expect(
+      joinNarration(["You wake.", "The lamp is out.", "Something knocks."]),
+    ).toBe("You wake.\n\nThe lamp is out.\n\nSomething knocks.");
+  });
+
+  it("drops empty and whitespace-only paragraphs", () => {
+    expect(joinNarration(["You wake.", "", "  \n", "The lamp is out."])).toBe(
+      "You wake.\n\nThe lamp is out.",
+    );
+  });
+
+  it("turns a partial list, still being written, into the narration so far", () => {
+    expect(joinNarration(undefined)).toBe("");
+    expect(joinNarration(["You wake.", undefined, "The la"])).toBe(
+      "You wake.\n\nThe la",
+    );
   });
 });
 
@@ -231,22 +253,31 @@ describe("buildTurnPrompt", () => {
 });
 
 describe("buildSystemPrompt", () => {
-  it("asks for 3-5 paragraphs in second person, present tense on the opening turn", () => {
+  it("asks for as many paragraphs as the scene needs, from 3 up to 10, on the opening turn", () => {
     const prompt = buildSystemPrompt(makeState(), 1, [], {});
 
-    expect(prompt).toContain("3–5 paragraphs");
-    expect(prompt).not.toContain("2–4 paragraphs");
+    expect(prompt).toContain(
+      "Write as many paragraphs as the scene needs, from 3 up to 10.",
+    );
     expect(prompt).toContain("second person");
     expect(prompt).toContain("present tense");
   });
 
-  it("asks for 2-4 paragraphs in second person, present tense on later turns", () => {
+  it("asks for as many paragraphs as the scene needs, from 2 up to 10, on later turns", () => {
     const prompt = buildSystemPrompt(makeState(), 5, [], {});
 
-    expect(prompt).toContain("2–4 paragraphs");
-    expect(prompt).not.toContain("3–5 paragraphs");
-    expect(prompt).toContain("second person");
-    expect(prompt).toContain("present tense");
+    expect(prompt).toContain(
+      "Write as many paragraphs as the scene needs, from 2 up to 10.",
+    );
+  });
+
+  it("gives no fixed paragraph range and asks for no blank lines", () => {
+    for (const turnNumber of [1, 5]) {
+      const prompt = buildSystemPrompt(makeState(), turnNumber, [], {});
+
+      expect(prompt).not.toMatch(/\d–\d paragraphs/);
+      expect(prompt).not.toContain("blank line");
+    }
   });
 
   it("sets the narration rules before the world's Author style and instructions, which can't override them", () => {
@@ -288,28 +319,46 @@ describe("buildSystemPrompt", () => {
 });
 
 describe("buildTurnSchema", () => {
-  const narrationDescription = (turnNumber: number) => {
-    const schema = z.toJSONSchema(
-      buildTurnSchema(makeState(), turnNumber, []),
-    ) as { properties: Record<string, { description?: string }> };
-
-    return schema.properties.narration?.description ?? "";
+  type NarrationField = {
+    type?: string;
+    minItems?: number;
+    maxItems?: number;
+    description?: string;
+    items?: { type?: string };
   };
 
-  it("asks for 3-5 paragraphs in second person, present tense on the opening turn", () => {
-    const description = narrationDescription(1);
+  const narrationField = (turnNumber: number): NarrationField => {
+    const schema = z.toJSONSchema(
+      buildTurnSchema(makeState(), turnNumber, []),
+    ) as { properties: Record<string, NarrationField> };
 
-    expect(description).toContain("3–5 paragraphs");
-    expect(description).toContain("second person");
-    expect(description).toContain("present tense");
+    return schema.properties.narration ?? {};
+  };
+
+  it("asks for a list of 3 to 10 paragraphs on the opening turn", () => {
+    const field = narrationField(1);
+
+    expect(field.type).toBe("array");
+    expect(field.items?.type).toBe("string");
+    expect(field.minItems).toBe(3);
+    expect(field.maxItems).toBe(10);
   });
 
-  it("asks for 2-4 paragraphs in second person, present tense on later turns", () => {
-    const description = narrationDescription(4);
+  it("asks for a list of 2 to 10 paragraphs on later turns", () => {
+    const field = narrationField(4);
 
-    expect(description).toContain("2–4 paragraphs");
+    expect(field.type).toBe("array");
+    expect(field.minItems).toBe(2);
+    expect(field.maxItems).toBe(10);
+  });
+
+  it("describes each item as one paragraph in second person, present tense", () => {
+    const { description = "" } = narrationField(4);
+
+    expect(description).toContain("one paragraph");
     expect(description).toContain("second person");
     expect(description).toContain("present tense");
+    expect(description).not.toContain("blank line");
   });
 });
 

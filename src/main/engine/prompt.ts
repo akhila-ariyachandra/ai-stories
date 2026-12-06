@@ -111,9 +111,24 @@ export const aiUpdatableItems = (state: GameState) =>
 /** The opening turn sets the scene before the player has acted */
 const isOpeningTurn = (turnNumber: number) => turnNumber === 1;
 
-/** How long the narration should be: the opening turn sets the scene */
-const narrationLength = (turnNumber: number) =>
-  isOpeningTurn(turnNumber) ? "3–5 paragraphs" : "2–4 paragraphs";
+/** The most paragraphs a turn's narration can have */
+const MAX_PARAGRAPHS = 10;
+
+/** The fewest paragraphs a turn's narration can have: the opening turn sets the scene */
+const minParagraphs = (turnNumber: number) =>
+  isOpeningTurn(turnNumber) ? 3 : 2;
+
+/**
+ * Turns the storyteller's narration paragraphs, finished or still being
+ * written, into narration text with a blank line between paragraphs.
+ */
+export const joinNarration = (
+  paragraphs: readonly (string | undefined)[] | undefined,
+): string =>
+  (paragraphs ?? [])
+    .map((paragraph) => paragraph?.trim() ?? "")
+    .filter(Boolean)
+    .join("\n\n");
 
 const nonEmptyEnum = (values: string[]) => {
   const [first, ...rest] = values;
@@ -128,7 +143,7 @@ const nonEmptyEnum = (values: string[]) => {
 export type TurnOutput = {
   evaluation: string;
   whereWhen: string;
-  narration: string;
+  narration: string[];
   secretInfo: string;
   options: string[];
   trackedUpdates?: { variable: string; value: string }[];
@@ -164,9 +179,11 @@ export const buildTurnSchema = (
         "Short location and time after this turn, e.g. 'Rell docks, dusk'.",
       ),
     narration: z
-      .string()
+      .array(z.string())
+      .min(minParagraphs(turnNumber))
+      .max(MAX_PARAGRAPHS)
       .describe(
-        `The narration: what happens, in ${narrationLength(turnNumber)} of vivid prose separated by blank lines, written in second person, present tense, addressing the player character as "you".`,
+        'The narration: what happens, as a list of paragraphs of vivid prose. Each item is one paragraph, written in second person, present tense, addressing the player character as "you".',
       ),
     secretInfo: z
       .string()
@@ -320,7 +337,7 @@ export const buildSystemPrompt = (
         '- In the narration, "you" and "your" always mean the player character. Name other characters or call them "he", "she" or "they".',
         "- Use the player character's name only when someone says it aloud.",
         "- Never decide what the player character says or does beyond the player's action.",
-        `- Write ${narrationLength(turnNumber)} of narration, with a blank line between paragraphs.`,
+        `- Write as many paragraphs as the scene needs, from ${String(minParagraphs(turnNumber))} up to ${String(MAX_PARAGRAPHS)}.`,
       ].join("\n"),
     ),
     section("Author style", sub(world.authorStyle)),
