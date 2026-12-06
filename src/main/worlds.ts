@@ -98,7 +98,7 @@ const generatedWorldSchema = z.object({
   background: z
     .string()
     .describe(
-      "The opening situation shown to the player before turn 1, in second person, 2-4 paragraphs",
+      "The storyteller's private setup for the opening situation, never shown to the player, written in second person, 2-4 paragraphs",
     ),
   firstAction: z
     .string()

@@ -132,7 +132,7 @@ export const DEFAULT_SETTINGS: Settings = {
   model: "",
   utilityModel: "",
   temperature: 0.8,
-  maxOutputTokens: 2048,
+  maxOutputTokens: 4096,
   contextTurns: 6,
   summaryInterval: 6,
 };
