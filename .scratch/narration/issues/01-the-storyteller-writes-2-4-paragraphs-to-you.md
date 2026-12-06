@@ -12,4 +12,8 @@
 - [x] The response format's narration description gives the same paragraph count for the turn and asks for second person, present tense.
 - [x] The suggested actions, the story summary and the secret notes are unchanged.
 - [x] Prompt unit tests cover the opening turn and a later turn.
-- [ ] Checked by hand against LM Studio: a new playthrough's opening turn and a later turn come back in second person with several paragraphs.
+- [x] Checked by hand against LM Studio: a new playthrough's opening turn and a later turn come back in second person with several paragraphs.
+
+## Comments
+
+- The check by hand against LM Studio (cydonia-24b-v4.3) first failed: narration came back as a one-line verdict ("Success - Ada climbs…") and the suggested actions were notes to the storyteller. LM Studio enforces the response format's structure, but the model never sees its field descriptions, so the paragraph count and point of view never reached it. The fix explains every field, with its description, in the storyteller's instructions, renames the model-facing field from "outcome" to "narration", and asks for a blank line between paragraphs. After the fix, the opening turn came back as 4 paragraphs and turn 2 as 3, both in second person, present tense.

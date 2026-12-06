@@ -125,7 +125,7 @@ const nonEmptyEnum = (values: string[]) => {
 export type TurnOutput = {
   evaluation: string;
   whereWhen: string;
-  outcome: string;
+  narration: string;
   secretInfo: string;
   options: string[];
   trackedUpdates?: { variable: string; value: string }[];
@@ -160,10 +160,10 @@ export const buildTurnSchema = (
       .describe(
         "Short location and time after this turn, e.g. 'Rell docks, dusk'.",
       ),
-    outcome: z
+    narration: z
       .string()
       .describe(
-        `The narration: what happens, in ${narrationLength(turnNumber)} of vivid prose, written in second person, present tense, addressing the player character as "you".`,
+        `The narration: what happens, in ${narrationLength(turnNumber)} of vivid prose separated by blank lines, written in second person, present tense, addressing the player character as "you".`,
       ),
     secretInfo: z
       .string()
@@ -210,6 +210,21 @@ export const buildTurnSchema = (
         }
       : {}),
   }) as unknown as z.ZodType<TurnOutput>;
+};
+
+/**
+ * Explains each field of the response format to the storyteller. LM Studio
+ * enforces the format's structure, but the model never sees its descriptions.
+ */
+export const describeResponseFormat = (schema: z.ZodType): string => {
+  const { properties = {} } = z.toJSONSchema(schema) as {
+    properties?: Record<string, { description?: string }>;
+  };
+  const fields = Object.entries(properties)
+    .map(([name, field]) => `- ${name}: ${field.description ?? ""}`)
+    .join("\n");
+
+  return `## Response format\nAnswer with a JSON object with these fields, in this order:\n${fields}\n`;
 };
 
 const section = (title: string, body: string) =>
@@ -302,7 +317,7 @@ export const buildSystemPrompt = (
         '- "You" and "your" always mean the player character. Name other characters or call them "he", "she" or "they".',
         "- Use the player character's name only when someone says it aloud.",
         "- Never decide what the player character says or does beyond the player's action.",
-        `- Write ${narrationLength(turnNumber)} of narration.`,
+        `- Write ${narrationLength(turnNumber)} of narration, with a blank line between paragraphs.`,
       ].join("\n"),
     ),
     section("Author style", sub(world.authorStyle)),
@@ -329,7 +344,7 @@ export const buildSystemPrompt = (
     section(
       "Watched events",
       events &&
-        `Report an event code in triggeredEvents only if that situation clearly occurred in this turn's outcome:\n${events}`,
+        `Report an event code in triggeredEvents only if that situation clearly occurred in this turn's narration:\n${events}`,
     ),
     section("Game end", endConditions),
   ]

@@ -11,6 +11,7 @@ import {
   buildSystemPrompt,
   buildTurnPrompt,
   buildTurnSchema,
+  describeResponseFormat,
   mentions,
   splitList,
   substitute,
@@ -62,18 +63,15 @@ export const playTurn = async ({
   );
 
   let streamError: unknown;
+  const schema = buildTurnSchema(state, turnNumber, eventTriggers);
   const result = streamText({
     model: getStoryModel(settings),
-    instructions: buildSystemPrompt(
-      state,
-      turnNumber,
-      eventTriggers,
-      activeKeywordBlocks,
-    ),
+    instructions: [
+      buildSystemPrompt(state, turnNumber, eventTriggers, activeKeywordBlocks),
+      describeResponseFormat(schema),
+    ].join("\n"),
     prompt: buildTurnPrompt(state, recentTurns, action, allGuidance),
-    output: Output.object({
-      schema: buildTurnSchema(state, turnNumber, eventTriggers),
-    }),
+    output: Output.object({ schema }),
     temperature: settings.temperature,
     maxOutputTokens: settings.maxOutputTokens,
     onError: ({ error }) => {
@@ -85,7 +83,7 @@ export const playTurn = async ({
     onProgress({
       evaluation: partial.evaluation,
       whereWhen: partial.whereWhen,
-      outcome: partial.outcome,
+      outcome: partial.narration,
     });
   }
 
@@ -126,7 +124,7 @@ export const playTurn = async ({
   }
 
   // NPCs who have now appeared get their full details sent from now on
-  const storyText = `${action}\n${output.outcome}`;
+  const storyText = `${action}\n${output.narration}`;
   const npcs = state.npcs.map((npc) =>
     npc.introduced ||
     !mentions(storyText, [npc.name, ...splitList(npc.aliases)].filter(Boolean))
@@ -192,7 +190,7 @@ export const playTurn = async ({
       guidance,
       evaluation: output.evaluation,
       whereWhen: output.whereWhen,
-      outcome: output.outcome,
+      outcome: output.narration,
       secretInfo: output.secretInfo,
       scriptedText: scriptedText.filter(Boolean).join("\n\n"),
       options: output.options.slice(0, 3),

@@ -5,6 +5,7 @@ import {
   buildSystemPrompt,
   buildTurnPrompt,
   buildTurnSchema,
+  describeResponseFormat,
   mentions,
   splitList,
   substitute,
@@ -245,7 +246,7 @@ describe("buildTurnSchema", () => {
       buildTurnSchema(makeState(), turnNumber, []),
     ) as { properties: Record<string, { description?: string }> };
 
-    return schema.properties.outcome?.description ?? "";
+    return schema.properties.narration?.description ?? "";
   };
 
   it("asks for 3-5 paragraphs in second person, present tense on the opening turn", () => {
@@ -262,5 +263,24 @@ describe("buildTurnSchema", () => {
     expect(description).toContain("2–4 paragraphs");
     expect(description).toContain("second person");
     expect(description).toContain("present tense");
+  });
+});
+
+describe("describeResponseFormat", () => {
+  // LM Studio enforces the format's structure but never shows the model its
+  // descriptions, so the instructions have to explain each field
+  it("explains every field of the response format, with its description", () => {
+    const schema = buildTurnSchema(makeState(), 2, []);
+    const { properties } = z.toJSONSchema(schema) as {
+      properties: Record<string, { description?: string }>;
+    };
+    const text = describeResponseFormat(schema);
+
+    expect(text).toContain("## Response format");
+    expect(Object.keys(properties)).toContain("narration");
+
+    for (const [name, field] of Object.entries(properties)) {
+      expect(text).toContain(`- ${name}: ${field.description ?? ""}`);
+    }
   });
 });
