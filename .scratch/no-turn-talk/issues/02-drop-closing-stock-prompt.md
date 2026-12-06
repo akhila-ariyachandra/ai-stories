@@ -12,9 +12,9 @@ All of this comes from the shared narration helper, which the turn engine and pl
 
 **Status:** ready-for-agent
 
-- [ ] A final stock prompt is dropped from the narration, ignoring case, a trailing ellipsis and bold markers. It isn't added to Secret notes
-- [ ] A question in quotes at the end, and a stock prompt in the middle, are kept
-- [ ] While streaming, a last paragraph that starts like a stock prompt (e.g. "What do you") is held back, and shown once more story follows
-- [ ] A stock prompt after a storyteller section stays part of that section
-- [ ] Narration helper unit tests cover all of the above
-- [ ] Quality checks and the test suite pass
+- [x] A final stock prompt is dropped from the narration, ignoring case, a trailing ellipsis and bold markers. It isn't added to Secret notes
+- [x] A question in quotes at the end, and a stock prompt in the middle, are kept
+- [x] While streaming, a last paragraph that starts like a stock prompt (e.g. "What do you") is held back, and shown once more story follows
+- [x] A stock prompt after a storyteller section stays part of that section
+- [x] Narration helper unit tests cover all of the above
+- [x] Quality checks and the test suite pass

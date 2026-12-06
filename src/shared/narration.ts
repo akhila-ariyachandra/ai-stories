@@ -62,6 +62,32 @@ const mightStartSection = (line: string) => {
   );
 };
 
+const STOCK_PROMPTS = [
+  "what do you do",
+  "what do you do now",
+  "what do you do next",
+  "what will you do",
+  "what will you do now",
+  "what will you do next",
+  "what's your next move",
+  "how do you respond",
+];
+
+const bareWords = (line: string) =>
+  normalize(line)
+    .replaceAll(/[*_]/gu, "")
+    .replace(/[\s?.…]+$/u, "");
+
+const isStockPrompt = (line: string) => STOCK_PROMPTS.includes(bareWords(line));
+
+const mightBeStockPrompt = (line: string) => {
+  const words = bareWords(line);
+
+  return (
+    words !== "" && STOCK_PROMPTS.some((prompt) => prompt.startsWith(words))
+  );
+};
+
 export const splitNarration = (
   text: string,
   { streaming = false } = {},
@@ -80,16 +106,24 @@ export const splitNarration = (
   const storyEnd = sectionStart === -1 ? lines.length : sectionStart;
   const storyLines = lines.slice(0, storyEnd);
 
+  const lastLine = storyLines.at(-1) ?? "";
+
   if (
     streaming &&
     storyEnd === lines.length &&
-    mightStartSection(storyLines.at(-1) ?? "")
+    (mightStartSection(lastLine) || mightBeStockPrompt(lastLine))
   ) {
     storyLines.pop();
   }
 
+  const paragraphs = storyLines.filter(Boolean);
+
+  if (isStockPrompt(paragraphs.at(-1) ?? "")) {
+    paragraphs.pop();
+  }
+
   return {
-    narration: storyLines.filter(Boolean).join("\n\n"),
+    narration: paragraphs.join("\n\n"),
     secretNotes: lines.slice(storyEnd).join("\n").trim(),
   };
 };
