@@ -17,3 +17,4 @@
 ## Comments
 
 - The check by hand against LM Studio (cydonia-24b-v4.3) first failed: narration came back as a one-line verdict ("Success - Ada climbs…") and the suggested actions were notes to the storyteller. LM Studio enforces the response format's structure, but the model never sees its field descriptions, so the paragraph count and point of view never reached it. The fix explains every field, with its description, in the storyteller's instructions, renames the model-facing field from "outcome" to "narration", and asks for a blank line between paragraphs. After the fix, the opening turn came back as 4 paragraphs and turn 2 as 3, both in second person, present tense.
+- Delivered in 6107bc8, with e7162e6 (response format explained to the storyteller) and 12ec53e (review fixes), on the narration branch.

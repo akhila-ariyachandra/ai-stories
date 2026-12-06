@@ -1,6 +1,6 @@
 # Narration: longer turns, written to the player as "you"
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 
