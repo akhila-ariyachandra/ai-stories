@@ -375,6 +375,27 @@ test("starting a playthrough writes the opening turn in the background, from the
   expect(listGames()[0]?.writingTurn).toBe(false);
 });
 
+test("the playthrough a written turn returns is no longer writing a turn", async () => {
+  const id = seedPlaythrough(["active", "active"]);
+
+  const taken = await takeTurn(
+    { gameId: id, action: "Action 3", guidance: "" },
+    () => undefined,
+  );
+  const regenerated = await takeTurn(
+    { gameId: id, action: "Action 3", guidance: "", loadFromTurn: 2 },
+    () => undefined,
+  );
+  const begun = await beginStory(
+    (await startFailedPlaythrough()).id,
+    () => undefined,
+  );
+
+  expect(taken.writingTurn).toBe(false);
+  expect(regenerated.writingTurn).toBe(false);
+  expect(begun.writingTurn).toBe(false);
+});
+
 test("a blank first action writes the opening turn with no action", async () => {
   const detail = await settled(startStormPlaythrough("").id);
 

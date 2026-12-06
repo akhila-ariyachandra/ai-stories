@@ -359,11 +359,13 @@ export const takeTurn = async (
         .where(eq(games.id, input.gameId))
         .run();
     });
-
-    return getGame(input.gameId);
   } finally {
     busy.delete(input.gameId);
   }
+
+  // Read after the turn stops counting as being written, or the screen takes
+  // the saved turn for the start of the next one
+  return getGame(input.gameId);
 };
 
 /** Writes the opening turn of a playthrough with no turns, from the world's first action */
