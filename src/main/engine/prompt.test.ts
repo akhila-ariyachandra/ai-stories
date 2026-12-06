@@ -1,3 +1,4 @@
+import type { TurnRecord } from "@shared/game";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -191,6 +192,42 @@ describe("buildTurnPrompt", () => {
       "## Begin the story\nThe player has not acted yet. Open the story from the background.",
     );
   });
+
+  it("labels each recent turn's narration as Narration", () => {
+    const state = makeState();
+    const turn: TurnRecord = {
+      id: "t1",
+      gameId: "g1",
+      turnNumber: 1,
+      playerAction: "Light the lamp.",
+      guidance: "",
+      evaluation: "",
+      whereWhen: "",
+      outcome: "You strike a match.",
+      secretInfo: "",
+      scriptedText: "",
+      options: [],
+      trackedChanges: [],
+      firedTriggers: [],
+      stateAfter: state,
+      createdAt: 0,
+    };
+    const prompt = buildTurnPrompt(state, [turn], "Look around.", []);
+
+    expect(prompt).toContain("Narration: You strike a match.");
+    expect(prompt).not.toContain("Story: ");
+  });
+
+  it("keeps the narration rules in force over the storyteller directions", () => {
+    const prompt = buildTurnPrompt(makeState(), [], "Look around.", [
+      "A storm rolls in.",
+    ]);
+
+    expect(prompt).toContain("A storm rolls in.");
+    expect(prompt).toMatch(
+      /follow these within the narration rules: point of view and length still apply/,
+    );
+  });
 });
 
 describe("buildSystemPrompt", () => {
@@ -233,10 +270,20 @@ describe("buildSystemPrompt", () => {
     const prompt = buildSystemPrompt(makeState(), 2, [], {});
 
     expect(prompt).toContain(
-      '"You" and "your" always mean the player character',
+      'In the narration, "you" and "your" always mean the player character',
     );
     expect(prompt).toContain('"he", "she" or "they"');
     expect(prompt).toContain("only when someone says it aloud");
+  });
+
+  it("tells the storyteller only once not to act for the player character", () => {
+    const prompt = buildSystemPrompt(makeState(), 2, [], {});
+
+    expect(
+      prompt.split(
+        "Never decide what the player character says or does beyond the player's action",
+      ),
+    ).toHaveLength(2);
   });
 });
 

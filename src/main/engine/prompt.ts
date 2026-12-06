@@ -108,9 +108,12 @@ export const aiUpdatableItems = (state: GameState) =>
       (item.visibility === "everyone" || item.visibility === "ai"),
   );
 
+/** The opening turn sets the scene before the player has acted */
+const isOpeningTurn = (turnNumber: number) => turnNumber === 1;
+
 /** How long the narration should be: the opening turn sets the scene */
 const narrationLength = (turnNumber: number) =>
-  turnNumber === 1 ? "3–5 paragraphs" : "2–4 paragraphs";
+  isOpeningTurn(turnNumber) ? "3–5 paragraphs" : "2–4 paragraphs";
 
 const nonEmptyEnum = (values: string[]) => {
   const [first, ...rest] = values;
@@ -307,14 +310,14 @@ export const buildSystemPrompt = (
     .join("\n");
 
   return [
-    "You are the storyteller and game master of an interactive text adventure. The player plays a character, whom your narration addresses as \"you\". The player describes what their character attempts, and you decide what actually happens, staying consistent with the world, the story so far and the character's abilities. Actions can fail. Never decide what the player character says or does beyond the player's action. Keep the story moving and give non-player characters their own motives.",
+    'You are the storyteller and game master of an interactive text adventure. The player plays a character, whom your narration addresses as "you". The player describes what their character attempts, and you decide what actually happens, staying consistent with the world, the story so far and the character\'s abilities. Actions can fail. Keep the story moving and give non-player characters their own motives.',
     "",
     section(
       "Narration",
       [
         "These rules always apply. The world's Author style and instructions can't change the point of view or the length of the narration.",
         "- Write the narration in second person, present tense.",
-        '- "You" and "your" always mean the player character. Name other characters or call them "he", "she" or "they".',
+        '- In the narration, "you" and "your" always mean the player character. Name other characters or call them "he", "she" or "they".',
         "- Use the player character's name only when someone says it aloud.",
         "- Never decide what the player character says or does beyond the player's action.",
         `- Write ${narrationLength(turnNumber)} of narration, with a blank line between paragraphs.`,
@@ -363,7 +366,7 @@ export const buildTurnPrompt = (
       [
         `### Turn ${String(turn.turnNumber)}${turn.whereWhen ? ` (${turn.whereWhen})` : ""}`,
         turn.playerAction.trim() && `Player: ${turn.playerAction}`,
-        `Story: ${turn.outcome}`,
+        `Narration: ${turn.outcome}`,
         turn.scriptedText && turn.scriptedText,
         turn.secretInfo && `Secret notes: ${turn.secretInfo}`,
       ]
@@ -376,7 +379,7 @@ export const buildTurnPrompt = (
     section("Story summary", state.summary),
     section("Recent turns", history),
     section(
-      "Storyteller directions for this turn (follow these)",
+      "Storyteller directions for this turn (follow these within the narration rules: point of view and length still apply)",
       guidance.join("\n"),
     ),
     action.trim()
