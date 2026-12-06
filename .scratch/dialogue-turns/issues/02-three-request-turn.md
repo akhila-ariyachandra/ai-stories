@@ -12,12 +12,12 @@ The narration streams in paragraph by paragraph and is saved as now, with paragr
 
 **Status:** ready-for-agent
 
-- [ ] The prompt module builds a judge schema (evaluation and where/when only) and a wrap-up schema with today's world-dependent rules and no narration
-- [ ] A helper turns plain text into narration. It splits at line breaks, trims each paragraph, drops empty ones, removes a leading "Narration:" label and joins with blank lines. Streaming progress and the saved turn both use it
-- [ ] Each structured request's instructions describe only its own reply format, and the narrate request is told to write only the story, with no headings or labels
-- [ ] All three requests share the same instructions and history and use the temperature setting
-- [ ] The list-of-paragraphs narration field and its join helper are gone
-- [ ] New turn engine tests against the AI SDK's mock language model cover:
+- [x] The prompt module builds a judge schema (evaluation and where/when only) and a wrap-up schema with today's world-dependent rules and no narration
+- [x] A helper turns plain text into narration. It splits at line breaks, trims each paragraph, drops empty ones, removes a leading "Narration:" label and joins with blank lines. Streaming progress and the saved turn both use it
+- [x] Each structured request's instructions describe only its own reply format, and the narrate request is told to write only the story, with no headings or labels
+- [x] All three requests share the same instructions and history and use the temperature setting
+- [x] The list-of-paragraphs narration field and its join helper are gone
+- [x] New turn engine tests against the AI SDK's mock language model cover:
   - the three requests, made in order
   - the narrate request gets the evaluation, and the wrap-up request gets the narration
   - only the narrate request is plain text
@@ -25,5 +25,5 @@ The narration streams in paragraph by paragraph and is saved as now, with paragr
   - the returned turn's narration, suggested actions, tracked changes, events, and victory or defeat
   - narration containing quotes comes through whole
   - a failure in any request makes the turn fail
-- [ ] Prompt tests cover the two schemas and the plain-text helper
-- [ ] Quality checks and the test suite pass
+- [x] Prompt tests cover the two schemas and the plain-text helper
+- [x] Quality checks and the test suite pass

@@ -111,22 +111,23 @@ export const aiUpdatableItems = (state: GameState) =>
 /** The opening turn sets the scene before the player has acted */
 const isOpeningTurn = (turnNumber: number) => turnNumber === 1;
 
-/** The most paragraphs a turn's narration can have */
+/** The most paragraphs the storyteller is asked for (asked, not enforced) */
 const MAX_PARAGRAPHS = 10;
 
-/** The fewest paragraphs a turn's narration can have: the opening turn sets the scene */
+/** The fewest paragraphs the storyteller is asked for: the opening turn sets the scene */
 const minParagraphs = (turnNumber: number) =>
   isOpeningTurn(turnNumber) ? 4 : 3;
 
 /**
- * Turns the storyteller's narration paragraphs, finished or still being
+ * Turns the storyteller's plain-text narration, finished or still being
  * written, into narration text with a blank line between paragraphs.
  */
-export const joinNarration = (
-  paragraphs: readonly (string | undefined)[] | undefined,
-): string =>
-  (paragraphs ?? [])
-    .map((paragraph) => paragraph?.trim() ?? "")
+export const narrationFromText = (text: string): string =>
+  text
+    .trimStart()
+    .replace(/^narration:/i, "")
+    .split(/\r?\n/)
+    .map((paragraph) => paragraph.trim())
     .filter(Boolean)
     .join("\n\n");
 
@@ -137,37 +138,12 @@ const nonEmptyEnum = (values: string[]) => {
 };
 
 /**
- * Builds the JSON schema the storyteller must answer with. Field order
- * matters: the model reasons in `evaluation` before writing the story.
+ * The judge request's reply: the storyteller decides how the player's action
+ * goes before writing the narration. Field order matters: the model reasons in
+ * `evaluation` first.
  */
-export type TurnOutput = {
-  evaluation: string;
-  whereWhen: string;
-  narration: string[];
-  secretInfo: string;
-  options: string[];
-  trackedUpdates?: { variable: string; value: string }[];
-  triggeredEvents?: string[];
-  victoryAchieved?: boolean;
-  defeatOccurred?: boolean;
-};
-
-export const buildTurnSchema = (
-  state: GameState,
-  turnNumber: number,
-  eventTriggers: Trigger[],
-): z.ZodType<TurnOutput> => {
-  const varEnum = nonEmptyEnum(
-    aiUpdatableItems(state).map((item) => item.varName),
-  );
-  const eventEnum = nonEmptyEnum(
-    eventTriggers.map((_, index) => `E${String(index + 1)}`),
-  );
-  const { victory, defeat } = state.world;
-
-  // Optional fields are only included when relevant, so the inferred type is
-  // widened to TurnOutput
-  return z.object({
+export const buildJudgeSchema = () =>
+  z.object({
     evaluation: z
       .string()
       .describe(
@@ -178,13 +154,35 @@ export const buildTurnSchema = (
       .describe(
         "Short location and time after this turn, e.g. 'Rell docks, dusk'.",
       ),
-    narration: z
-      .array(z.string())
-      .min(minParagraphs(turnNumber))
-      .max(MAX_PARAGRAPHS)
-      .describe(
-        'The narration: what happens, as a list of paragraphs of vivid prose. Each item is one paragraph, written in second person, present tense, addressing the player character as "you".',
-      ),
+  });
+
+export type Judgement = z.infer<ReturnType<typeof buildJudgeSchema>>;
+
+/** The wrap-up request's reply, written after the narration */
+export type WrapUp = {
+  secretInfo: string;
+  options: string[];
+  trackedUpdates?: { variable: string; value: string }[];
+  triggeredEvents?: string[];
+  victoryAchieved?: boolean;
+  defeatOccurred?: boolean;
+};
+
+export const buildWrapUpSchema = (
+  state: GameState,
+  eventTriggers: Trigger[],
+): z.ZodType<WrapUp> => {
+  const varEnum = nonEmptyEnum(
+    aiUpdatableItems(state).map((item) => item.varName),
+  );
+  const eventEnum = nonEmptyEnum(
+    eventTriggers.map((_, index) => `E${String(index + 1)}`),
+  );
+  const { victory, defeat } = state.world;
+
+  // Optional fields are only included when relevant, so the inferred type is
+  // widened to WrapUp
+  return z.object({
     secretInfo: z
       .string()
       .describe(
@@ -229,7 +227,7 @@ export const buildTurnSchema = (
             .describe("Whether the defeat condition is now met."),
         }
       : {}),
-  }) as unknown as z.ZodType<TurnOutput>;
+  }) as unknown as z.ZodType<WrapUp>;
 };
 
 /**
@@ -282,6 +280,54 @@ export const describeResponseFormat = (schema: z.ZodType): string => {
 
 const section = (title: string, body: string) =>
   body.trim() ? `## ${title}\n${body.trim()}\n` : "";
+
+/*
+ * A turn is three requests (see docs/adr/0001-three-request-turn.md). They
+ * share the same instructions and turn prompt, so LM Studio can reuse that
+ * shared start, and each adds its own task at the end.
+ */
+
+const judgementSection = ({ evaluation, whereWhen }: Judgement) =>
+  section(
+    "Your judgement of the player's action",
+    `Evaluation: ${evaluation}\nWhere and when: ${whereWhen}`,
+  );
+
+/** The judge request's task: decide how the action goes, before any story */
+export const buildJudgeRequest = (schema: z.ZodType): string =>
+  [
+    section(
+      "Your task: judge the player's action",
+      "Decide how the player's action goes and where and when the turn ends. Don't write the narration yet.",
+    ),
+    describeResponseFormat(schema),
+  ].join("\n");
+
+/** The narrate request's task: write the story, as plain text */
+export const buildNarrateRequest = (judgement: Judgement): string =>
+  [
+    judgementSection(judgement),
+    section(
+      "Your task: write the narration",
+      "Write the narration for this turn, following your judgement and the Narration rules. Write only the story: no headings, labels, notes or JSON. Put a blank line between paragraphs.",
+    ),
+  ].join("\n");
+
+/** The wrap-up request's task: everything that follows from the narration */
+export const buildWrapUpRequest = (
+  judgement: Judgement,
+  narration: string,
+  schema: z.ZodType,
+): string =>
+  [
+    judgementSection(judgement),
+    section("The narration you wrote for this turn", narration),
+    section(
+      "Your task: wrap up the turn",
+      "Based on the narration you just wrote, give your secret notes, the player's suggested actions and anything else the response format asks for. Don't write any more narration.",
+    ),
+    describeResponseFormat(schema),
+  ].join("\n");
 
 export const buildSystemPrompt = (
   state: GameState,
@@ -434,7 +480,7 @@ export const buildTurnPrompt = (
     section("Story summary", state.summary),
     section("Recent turns", history),
     section(
-      "Storyteller directions for this turn (follow these within the narration rules: point of view and length still apply)",
+      "Storyteller directions for this turn (follow these within the Narration rules, which all still apply)",
       guidance.join("\n"),
     ),
     action.trim()

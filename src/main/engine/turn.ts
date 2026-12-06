@@ -4,16 +4,19 @@ import type {
   TurnProgress,
   TurnRecord,
 } from "@shared/game";
-import { Output, streamText } from "ai";
+import { generateText, Output, streamText } from "ai";
 import { getStoryModel } from "../llm";
 import {
   aiUpdatableItems,
+  buildJudgeRequest,
+  buildJudgeSchema,
+  buildNarrateRequest,
   buildSystemPrompt,
   buildTurnPrompt,
-  buildTurnSchema,
-  describeResponseFormat,
-  joinNarration,
+  buildWrapUpRequest,
+  buildWrapUpSchema,
   mentions,
+  narrationFromText,
   splitList,
   substitute,
   updateKeywordBlocks,
@@ -63,40 +66,65 @@ export const playTurn = async ({
     text.trim(),
   );
 
-  let streamError: unknown;
-  const schema = buildTurnSchema(state, turnNumber, eventTriggers);
-  const result = streamText({
+  // The three requests share these, so LM Studio can reuse the shared start
+  const shared = {
     model: getStoryModel(settings),
-    instructions: [
-      buildSystemPrompt(state, turnNumber, eventTriggers, activeKeywordBlocks),
-      describeResponseFormat(schema),
-    ].join("\n"),
-    prompt: buildTurnPrompt(state, recentTurns, action, allGuidance),
-    output: Output.object({ schema }),
+    instructions: buildSystemPrompt(
+      state,
+      turnNumber,
+      eventTriggers,
+      activeKeywordBlocks,
+    ),
     temperature: settings.temperature,
+  };
+  const turnPrompt = buildTurnPrompt(state, recentTurns, action, allGuidance);
+
+  // 1. Judge the player's action
+  const judgeSchema = buildJudgeSchema();
+  const { output: judgement } = await generateText({
+    ...shared,
+    prompt: [turnPrompt, buildJudgeRequest(judgeSchema)].join("\n"),
+    output: Output.object({ schema: judgeSchema }),
+  });
+
+  onProgress(judgement);
+
+  // 2. Narrate the turn in plain text, where speech can't end it early
+  let streamError: unknown;
+  const narrate = streamText({
+    ...shared,
+    prompt: [turnPrompt, buildNarrateRequest(judgement)].join("\n"),
     onError: ({ error }) => {
       streamError = error;
     },
   });
+  let text = "";
 
-  for await (const partial of result.partialOutputStream) {
-    onProgress({
-      evaluation: partial.evaluation,
-      whereWhen: partial.whereWhen,
-      outcome: joinNarration(partial.narration),
-    });
+  for await (const delta of narrate.textStream) {
+    text += delta;
+    onProgress({ ...judgement, outcome: narrationFromText(text) });
   }
 
   if (streamError) {
     throw streamError instanceof Error
       ? streamError
-      : new Error("The model failed to generate a turn", {
+      : new Error("The model failed to narrate the turn", {
           cause: streamError,
         });
   }
 
-  const output = await result.output;
-  const narration = joinNarration(output.narration);
+  const narration = narrationFromText(text);
+
+  // 3. Wrap up the turn from the narration just written
+  const wrapUpSchema = buildWrapUpSchema(state, eventTriggers);
+  const { output } = await generateText({
+    ...shared,
+    prompt: [
+      turnPrompt,
+      buildWrapUpRequest(judgement, narration, wrapUpSchema),
+    ].join("\n"),
+    output: Output.object({ schema: wrapUpSchema }),
+  });
 
   // Tracked item updates from the storyteller
   const tracked = { ...state.tracked };
@@ -189,8 +217,8 @@ export const playTurn = async ({
       turnNumber,
       playerAction: action,
       guidance,
-      evaluation: output.evaluation,
-      whereWhen: output.whereWhen,
+      evaluation: judgement.evaluation,
+      whereWhen: judgement.whereWhen,
       outcome: narration,
       secretInfo: output.secretInfo,
       scriptedText: scriptedText.filter(Boolean).join("\n\n"),
