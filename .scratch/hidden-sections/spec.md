@@ -20,10 +20,11 @@ When the storyteller's narration includes one of these sections, everything from
 
 A section starts at either of these:
 
-- a line that is only a label ending in a colon, plain, bold or as a heading, such as `Secret notes:`, `**Character thoughts:**`, `## Notes:` or `OOC:`
-- a line that starts with one of the storyteller's known labels followed by text, such as `Secret notes: Marta is lying.`
+- a known storyteller label ending in a colon, on its own line, in bold or as a heading, such as `Secret notes:`, `**Character thoughts:**` or `## Notes:`
+- a specific known storyteller label followed by text on the same line, such as `Secret notes: Marta is lying.`
+- any other label ending in a colon only when it's formatted as one: alone on its line in bold, such as `**Plot threads:**`, or as a heading, such as `## Plans:`
 
-Ordinary dialogue such as `Marta: "Not here."` is never taken for a section.
+A plain line ending in a colon, such as `She leans close and whispers:`, `The sign reads:` or `Marta:`, always stays in the story, and so does ordinary dialogue such as `Marta: "Not here."`.
 
 While a turn is being written, the narration on screen stops at a section's label as soon as the label appears, so the section never flashes up.
 
@@ -56,10 +57,14 @@ The storyteller isn't given any new instructions.
   - the story, formatted as narration is today, with paragraphs joined by a blank line
   - the hidden text, from the first section's label to the end, or nothing
 - **What starts a section:**
-  - a line that is only a label ending in a colon, with optional bold markers or a heading marker
-  - a line that starts with a known storyteller label followed by a colon and text: secret notes, notes, character thoughts, thoughts, OOC, author's note, evaluation, where and when, suggested actions
+  - a line that is only a known label and a colon, plain, bold or as a heading. The known labels are secret notes, character thoughts, thoughts, notes, OOC, author's note, evaluation, where and when, suggested actions
+  - a line that starts with a specific known label, a colon and text: secret notes, character thoughts, OOC, author's note, evaluation, where and when, suggested actions. "Notes" and "thoughts" count only alone on their line, because they're common in prose
+  - a line that is only an unknown label and a colon, but only in bold or as a heading
 
-  Matching ignores case. Any other line with text after a colon, such as a name followed by speech, is story.
+  Matching ignores case. A plain line ending in a colon, or a name followed by speech, is story. This was tightened after review: a rule that took any short colon-ending line as a label cut real story such as `She leans close and whispers:`.
+
+- **Streaming:** while the narration is still arriving, an unfinished last line that could be the start of a section label (the beginning of a known label, or bold or heading markers) is held back until it's complete, so a label never flashes up.
+- **A heading label on the first line** is a section like any other. It isn't stripped as a stray heading first.
 
 - **The turn engine** runs the helper on the narration it receives:
   - Streaming progress shows only the story part.
