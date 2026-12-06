@@ -86,6 +86,8 @@ export type GameSummary = {
   status: GameStatus;
   turnCount: number;
   viewedTurn: ViewedTurn;
+  /** Whether a turn is being written for the playthrough right now */
+  writingTurn: boolean;
   createdAt: number;
   updatedAt: number;
 };

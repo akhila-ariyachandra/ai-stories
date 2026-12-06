@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Begin story writes the opening turn)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Start playthrough returns before turn 1 exists, and the opening turn is written in the background in the main process, carrying on if the player leaves the play screen.
 - [ ] A playthrough's summary and detail say whether a turn is being written for it right now.

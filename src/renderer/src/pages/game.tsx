@@ -425,6 +425,10 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
       guidance: string;
       loadFromTurn?: number;
     }) => window.api.games.turn({ gameId: game.id, ...value }),
+    // Progress from a turn written in the background may be left over
+    onMutate: () => {
+      setProgress(null);
+    },
     onSuccess: showWrittenTurn,
     onSettled: () => {
       setProgress(null);
@@ -432,6 +436,10 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
   });
   const begin = useMutation({
     mutationFn: () => window.api.games.beginStory(game.id),
+    // Progress from a turn written in the background may be left over
+    onMutate: () => {
+      setProgress(null);
+    },
     onSuccess: showWrittenTurn,
     onSettled: () => {
       setProgress(null);
@@ -449,15 +457,19 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
 
   const currentTurnNumber = game.turns.length;
   const currentTurn = game.turns.at(-1);
-  const turnBeingWritten = begin.isPending
-    ? 1
-    : turn.isPending
-      ? (turn.variables.loadFromTurn ?? currentTurnNumber) + 1
+  // A turn this screen didn't ask for, such as the opening turn, can be
+  // written too: the playthrough says so until it's done
+  const turnBeingWritten = turn.isPending
+    ? (turn.variables.loadFromTurn ?? currentTurnNumber) + 1
+    : begin.isPending || game.writingTurn
+      ? currentTurnNumber + 1
       : null;
   const writing = turnBeingWritten !== null;
   const page = turnPage(game, viewedTurn, turnBeingWritten);
   const onCurrent = page.isCurrentTurn;
-  const outcomeLength = progress?.outcome?.length ?? 0;
+  // Only a turn being written has progress to show
+  const shownProgress = writing ? progress : null;
+  const outcomeLength = shownProgress?.outcome?.length ?? 0;
   const busy = writing || load.isPending;
   const ended = game.state.status !== "active";
 
@@ -529,7 +541,7 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
           </div>
         </div>
 
-        {page.turnTotal > 0 ? (
+        {currentTurn ? (
           <TurnNavigation
             turnNumber={page.turnNumber}
             turnTotal={page.turnTotal}
@@ -554,16 +566,19 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
                     {turn.variables.action}
                   </p>
                 ) : null}
-                {storyteller && progress?.evaluation ? (
+                {storyteller && shownProgress?.evaluation ? (
                   <p className="rounded-md bg-stone-900 px-3 py-2 text-sm text-sky-300">
-                    {progress.evaluation}
+                    {shownProgress.evaluation}
                   </p>
                 ) : null}
-                {progress?.outcome ? (
-                  <Prose text={progress.outcome} />
+                {shownProgress?.outcome ? (
+                  <Prose text={shownProgress.outcome} />
                 ) : (
                   <p className="flex items-center gap-2 text-stone-400">
-                    <Spinner /> The storyteller is thinking…
+                    <Spinner />{" "}
+                    {turnBeingWritten === 1
+                      ? "Writing the opening turn…"
+                      : "The storyteller is thinking…"}
                   </p>
                 )}
               </article>
@@ -706,6 +721,8 @@ export const GamePage = ({ gameId }: { gameId: string }) => {
   const game = useQuery({
     queryKey: ["game", gameId],
     queryFn: () => window.api.games.get(gameId),
+    // Picks up a turn written in the background, such as the opening turn
+    refetchInterval: (query) => (query.state.data?.writingTurn ? 500 : false),
   });
 
   if (game.error) {

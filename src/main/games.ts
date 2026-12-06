@@ -103,6 +103,12 @@ const currentTurnNumbers = () =>
       .map((row) => [row.gameId, row.count ?? 0]),
   );
 
+/** Games currently generating a turn, to reject double submissions */
+const busy = new Set<string>();
+
+/** Why each playthrough's last attempt at its opening turn failed, kept until the next attempt */
+const openingTurnErrors = new Map<string, string>();
+
 const toSummary = (row: GameRow, turnCount: number): GameSummary => ({
   id: row.id,
   worldId: row.worldId,
@@ -111,6 +117,7 @@ const toSummary = (row: GameRow, turnCount: number): GameSummary => ({
   status: row.status,
   turnCount,
   viewedTurn: toViewedTurn(row.viewedTurn, turnCount),
+  writingTurn: busy.has(row.id),
   createdAt: row.createdAt.getTime(),
   updatedAt: row.updatedAt.getTime(),
 });
@@ -153,7 +160,14 @@ export const getGame = (id: string): GameDetail => {
   };
 };
 
-export const startGame = (input: StartGameInput): GameDetail => {
+/**
+ * Creates a playthrough and begins writing its opening turn in the background,
+ * returning before turn 1 exists. A failure is kept as the opening turn's error.
+ */
+export const startGame = (
+  input: StartGameInput,
+  onProgress: (progress: TurnProgress) => void,
+): GameDetail => {
   const { data: world } = getWorld(input.worldId);
   const character = world.characters.find(
     (candidate) => candidate.id === input.characterId,
@@ -208,6 +222,8 @@ export const startGame = (input: StartGameInput): GameDetail => {
     })
     .run();
 
+  beginStory(id, onProgress).catch(() => undefined);
+
   return getGame(id);
 };
 
@@ -241,12 +257,6 @@ const deleteTurnsAfter = (
     .where(eq(games.id, gameId))
     .run();
 };
-
-/** Games currently generating a turn, to reject double submissions */
-const busy = new Set<string>();
-
-/** Why each playthrough's last attempt at its opening turn failed, kept until the next attempt */
-const openingTurnErrors = new Map<string, string>();
 
 const assertNotBusy = (gameId: string): void => {
   if (busy.has(gameId)) {

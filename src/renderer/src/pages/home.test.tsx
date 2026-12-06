@@ -12,6 +12,7 @@ const playthrough = (overrides: Partial<GameSummary>): GameSummary => ({
   status: "active",
   turnCount: 9,
   viewedTurn: null,
+  writingTurn: false,
   createdAt: 0,
   updatedAt: 0,
   ...overrides,

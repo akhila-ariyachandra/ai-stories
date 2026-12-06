@@ -41,6 +41,7 @@ const game: GameDetail = {
   createdAt: 0,
   updatedAt: 0,
   viewedTurn: null,
+  writingTurn: false,
   openingTurnError: null,
   initialState: { ...state, tracked: { hp: "15" } },
   state,
@@ -733,7 +734,7 @@ test("while turn 1 is regenerated, the sidebar shows the starting state", async 
     screen.getByRole("complementary", { name: "Character sheet" });
 
   await pressed("Regenerate turn");
-  await screen.findByText("The storyteller is thinking…");
+  await screen.findByText("Writing the opening turn…");
   expect(within(sheet()).getByText("15")).toBeTruthy();
 });
 
@@ -825,4 +826,38 @@ test("navigating shows the turn at once and saves the viewed turn in the backgro
   await screen.findByText("Turn 3 of 3");
   expect(setViewedTurn).toHaveBeenLastCalledWith("game-1", null);
   expect(setViewedTurn).toHaveBeenCalledTimes(6);
+});
+
+test("while the opening turn is written, the play screen streams it instead of offering Begin story, and shows turn 1 when it's done", async () => {
+  let report: (progress: TurnProgress) => void = () => undefined;
+  let written = false;
+  const get = vi.fn(() =>
+    Promise.resolve(
+      written ? firstTurnOnly : { ...notStarted, writingTurn: true },
+    ),
+  );
+  const onProgress = (listener: (progress: TurnProgress) => void) => {
+    report = listener;
+
+    return () => undefined;
+  };
+
+  mockApi({ games: { get, onProgress, list: () => Promise.resolve([]) } });
+  renderWithApp(<GamePage gameId="game-1" />);
+
+  expect(await screen.findByText("Writing the opening turn…")).toBeTruthy();
+  expect(control("Begin story")).toBeUndefined();
+  expect(control("Your action")).toBeUndefined();
+  expect(control("Previous turn")).toBeUndefined();
+
+  report({ gameId: "game-1", outcome: "Sand" });
+  expect(await screen.findByText("Sand")).toBeTruthy();
+
+  written = true;
+
+  expect(
+    await screen.findByText("Sand everywhere.", {}, { timeout: 3000 }),
+  ).toBeTruthy();
+  expect(screen.getByText("Turn 1 of 1")).toBeTruthy();
+  expect(control("Stand up")).toBeTruthy();
 });

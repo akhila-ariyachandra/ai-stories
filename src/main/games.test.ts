@@ -332,17 +332,56 @@ const startStormPlaythrough = (
   });
   const character = base.characters[0];
 
-  return startGame({
-    worldId: world.id,
-    characterId: character?.id ?? "",
-    name: "Ada",
-    description: "",
-  });
+  return startGame(
+    {
+      worldId: world.id,
+      characterId: character?.id ?? "",
+      name: "Ada",
+      description: "",
+    },
+    () => undefined,
+  );
 };
 
-test("start-of-playthrough trigger text opens turn 1, before turn 1's own scripted text", async () => {
-  const { id } = startStormPlaythrough();
+/** Waits until no turn is being written for the playthrough */
+const settled = async (id: string) => {
+  await vi.waitFor(() => {
+    expect(getGame(id).writingTurn).toBe(false);
+  });
 
+  return getGame(id);
+};
+
+/** A storm playthrough whose opening turn failed, so it has no turns */
+const startFailedPlaythrough = async () => {
+  vi.mocked(playTurn).mockRejectedValueOnce(new Error("The model is offline"));
+
+  return settled(startStormPlaythrough().id);
+};
+
+test("starting a playthrough writes the opening turn in the background, from the first action with its placeholders filled in", async () => {
+  const started = startStormPlaythrough();
+
+  expect(started.turnCount).toBe(0);
+  expect(started.writingTurn).toBe(true);
+  expect(listGames()[0]?.writingTurn).toBe(true);
+
+  const detail = await settled(started.id);
+
+  expect(
+    detail.turns.map((turn) => [turn.turnNumber, turn.playerAction]),
+  ).toEqual([[1, "Look out to sea, Ada."]]);
+  expect(detail.turns[0]?.guidance).toBe("");
+  expect(listGames()[0]?.writingTurn).toBe(false);
+});
+
+test("a blank first action writes the opening turn with no action", async () => {
+  const detail = await settled(startStormPlaythrough("").id);
+
+  expect(detail.turns.map((turn) => turn.playerAction)).toEqual([""]);
+});
+
+test("start-of-playthrough trigger text opens turn 1, before turn 1's own scripted text", async () => {
   vi.mocked(playTurn).mockImplementationOnce(({ state, turnNumber, action }) =>
     Promise.resolve({
       state,
@@ -362,10 +401,7 @@ test("start-of-playthrough trigger text opens turn 1, before turn 1's own script
     }),
   );
 
-  const detail = await takeTurn(
-    { gameId: id, action: "Look", guidance: "" },
-    () => undefined,
-  );
+  const detail = await settled(startStormPlaythrough().id);
 
   expect(detail.turns[0]?.scriptedText).toBe(
     "The storm breaks over Ada.\n\nA gull cries.",
@@ -373,9 +409,7 @@ test("start-of-playthrough trigger text opens turn 1, before turn 1's own script
 });
 
 test("regenerating turn 1 shows the start-of-playthrough trigger text again, without firing the trigger twice", async () => {
-  const { id } = startStormPlaythrough();
-
-  await takeTurn({ gameId: id, action: "Look", guidance: "" }, () => undefined);
+  const { id } = await settled(startStormPlaythrough().id);
   const second = await takeTurn(
     { gameId: id, action: "Wait", guidance: "" },
     () => undefined,
@@ -394,24 +428,27 @@ test("regenerating turn 1 shows the start-of-playthrough trigger text again, wit
   expect(regenerated.state.tracked.gold).toBe("1");
 });
 
-test("begin story writes the opening turn from the first action, with its placeholders filled in", async () => {
-  const { id } = startStormPlaythrough();
+test("a failed opening turn keeps the playthrough with no turns and remembers the error until the next attempt", async () => {
+  const failed = await startFailedPlaythrough();
 
-  const detail = await beginStory(id, () => undefined);
+  expect(failed.turnCount).toBe(0);
+  expect(failed.openingTurnError).toBe("The model is offline");
 
-  expect(
-    detail.turns.map((turn) => [turn.turnNumber, turn.playerAction]),
-  ).toEqual([[1, "Look out to sea, Ada."]]);
-  expect(detail.turns[0]?.guidance).toBe("");
-  expect(detail.turns[0]?.scriptedText).toBe("The storm breaks over Ada.");
+  const detail = await beginStory(failed.id, () => undefined);
+
+  expect(detail.turnCount).toBe(1);
+  expect(detail.openingTurnError).toBeNull();
 });
 
-test("begin story with a blank first action writes the opening turn with no action", async () => {
-  const { id } = startStormPlaythrough("");
+test("begin story writes the opening turn of a playthrough with no turns", async () => {
+  const { id } = await startFailedPlaythrough();
 
   const detail = await beginStory(id, () => undefined);
 
-  expect(detail.turns.map((turn) => turn.playerAction)).toEqual([""]);
+  expect(detail.turns.map((turn) => turn.playerAction)).toEqual([
+    "Look out to sea, Ada.",
+  ]);
+  expect(detail.turns[0]?.scriptedText).toBe("The storm breaks over Ada.");
 });
 
 test("begin story refuses a playthrough that has already begun", async () => {
@@ -423,31 +460,14 @@ test("begin story refuses a playthrough that has already begun", async () => {
   expect(getGame(id).turnCount).toBe(1);
 });
 
-test("begin story refuses while the opening turn is being written", async () => {
+test("begin story refuses while the opening turn is being written, without forgetting it", async () => {
   const { id } = startStormPlaythrough();
-
-  const first = beginStory(id, () => undefined);
 
   await expect(beginStory(id, () => undefined)).rejects.toThrow(
     "A turn is already being generated",
   );
-  expect((await first).turnCount).toBe(1);
-});
 
-test("a failed opening turn keeps the playthrough with no turns and remembers the error until the next attempt", async () => {
-  const { id } = startStormPlaythrough();
-
-  expect(getGame(id).openingTurnError).toBeNull();
-
-  vi.mocked(playTurn).mockRejectedValueOnce(new Error("The model is offline"));
-
-  await expect(beginStory(id, () => undefined)).rejects.toThrow(
-    "The model is offline",
-  );
-  expect(getGame(id).turnCount).toBe(0);
-  expect(getGame(id).openingTurnError).toBe("The model is offline");
-
-  const detail = await beginStory(id, () => undefined);
+  const detail = await settled(id);
 
   expect(detail.turnCount).toBe(1);
   expect(detail.openingTurnError).toBeNull();

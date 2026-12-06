@@ -51,8 +51,8 @@ export const registerIpc = (): void => {
 
   ipcMain.handle(CHANNELS.gamesList, () => listGames());
   ipcMain.handle(CHANNELS.gamesGet, (_, id: string) => getGame(id));
-  ipcMain.handle(CHANNELS.gamesStart, (_, input: StartGameInput) =>
-    startGame(input),
+  ipcMain.handle(CHANNELS.gamesStart, (event, input: StartGameInput) =>
+    startGame(input, sendProgress(event.sender)),
   );
   ipcMain.handle(CHANNELS.gamesRemove, (_, id: string) => {
     removeGame(id);
