@@ -4,6 +4,7 @@ import type {
   TurnProgress,
   TurnRecord,
 } from "@shared/game";
+import { splitNarration } from "@shared/narration";
 import { generateText, Output, streamText } from "ai";
 import { getStoryModel } from "../llm";
 import {
@@ -16,7 +17,6 @@ import {
   buildWrapUpSchema,
   judgeSchema,
   mentions,
-  narrationFromText,
   splitList,
   substitute,
   updateKeywordBlocks,
@@ -100,7 +100,7 @@ export const playTurn = async ({
 
   for await (const delta of narrate.textStream) {
     text += delta;
-    onProgress({ ...judgement, outcome: narrationFromText(text) });
+    onProgress({ ...judgement, outcome: splitNarration(text).story });
   }
 
   if (streamError) {
@@ -111,7 +111,7 @@ export const playTurn = async ({
         });
   }
 
-  const narration = narrationFromText(text);
+  const { story: narration, hidden } = splitNarration(text);
 
   if (!narration) {
     throw new Error("The model wrote no narration");
@@ -220,7 +220,8 @@ export const playTurn = async ({
       evaluation: judgement.evaluation,
       whereWhen: judgement.whereWhen,
       outcome: narration,
-      secretInfo: output.secretInfo,
+      // Sections the storyteller wrote after the story join its secret notes
+      secretInfo: [output.secretInfo, hidden].filter(Boolean).join("\n\n"),
       scriptedText: scriptedText.filter(Boolean).join("\n\n"),
       options: output.options.slice(0, 3),
       trackedChanges,

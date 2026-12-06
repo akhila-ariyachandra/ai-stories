@@ -9,7 +9,6 @@ import {
   describeResponseFormat,
   judgeSchema,
   mentions,
-  narrationFromText,
   splitList,
   substitute,
   updateKeywordBlocks,
@@ -24,51 +23,6 @@ describe("splitList", () => {
       "lighthouse",
       "keeper",
     ]);
-  });
-});
-
-describe("narrationFromText", () => {
-  it("splits at line breaks and joins the paragraphs with a blank line", () => {
-    expect(
-      narrationFromText("You wake.\nThe lamp is out.\r\nSomething knocks."),
-    ).toBe("You wake.\n\nThe lamp is out.\n\nSomething knocks.");
-  });
-
-  it("trims each paragraph and drops empty ones", () => {
-    expect(
-      narrationFromText("\n  You wake.  \n\n   \n\n\tThe lamp is out.\n\n"),
-    ).toBe("You wake.\n\nThe lamp is out.");
-  });
-
-  it('removes a leading "Narration:" label', () => {
-    expect(narrationFromText("Narration: You wake.\nThe lamp is out.")).toBe(
-      "You wake.\n\nThe lamp is out.",
-    );
-    expect(narrationFromText("narration:\n\nYou wake.")).toBe("You wake.");
-  });
-
-  it("removes a leading markdown heading", () => {
-    expect(
-      narrationFromText("## Narration\n\nYou wake.\nThe lamp is out."),
-    ).toBe("You wake.\n\nThe lamp is out.");
-    expect(narrationFromText("\n# Narration\nYou wake.")).toBe("You wake.");
-  });
-
-  it("keeps speech whole, quotes and all", () => {
-    expect(
-      narrationFromText(
-        '"Well," Marta says, "your brother left at dawn."\n\n"Where to?" she asks.',
-      ),
-    ).toBe(
-      '"Well," Marta says, "your brother left at dawn."\n\n"Where to?" she asks.',
-    );
-  });
-
-  it("turns text still being written into the narration so far", () => {
-    expect(narrationFromText("")).toBe("");
-    expect(narrationFromText("You wake.\n\nThe la")).toBe(
-      "You wake.\n\nThe la",
-    );
   });
 });
 
