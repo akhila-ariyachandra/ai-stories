@@ -120,3 +120,27 @@ test("an agent can edit sections, save, and delete only with approval", async ()
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 });
+
+test("the editor calls a run through the world a playthrough", async () => {
+  mockApi({ worlds: { list: () => Promise.resolve([]) } });
+  renderWithApp(<Editor worldId="world-1" initial={world} />);
+
+  const opened = await agent.act({
+    steps: [
+      { ref: "World sections", action: "setValue", args: ["Triggers"] },
+      { ref: "Add trigger", action: "press" },
+      { ref: "World sections", action: "setValue", args: ["Endings"] },
+      { ref: "Enable victory", action: "setChecked", args: [true] },
+    ],
+  });
+
+  expect(opened.ok, opened.error?.message).toBe(true);
+
+  const labels = agent.snapshot().map((entry) => entry.label);
+
+  expect(labels).toContain("Fire at start of playthrough");
+  expect(labels).toContain("Ends the playthrough");
+  screen.getByText("Shown before a playthrough starts.");
+  screen.getByText("Shown to the player when the playthrough ends.");
+  expect(document.body.textContent).not.toMatch(/\bgames?\b/i);
+});

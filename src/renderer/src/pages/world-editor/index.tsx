@@ -72,7 +72,7 @@ const BasicsSection = ({ world, update }: SectionProps) => (
     />
     <TextField
       label="Content warnings"
-      hint="Shown before a game starts."
+      hint="Shown before a playthrough starts."
       value={world.contentWarnings}
       onChange={(contentWarnings) => {
         update({ contentWarnings });
@@ -534,7 +534,7 @@ const EndConditionEditor = ({
         />
         <TextAreaField
           label={`${label} text`}
-          hint="Shown to the player when the game ends."
+          hint="Shown to the player when the playthrough ends."
           value={value.text}
           onChange={(text) => {
             onChange({ ...value, text });

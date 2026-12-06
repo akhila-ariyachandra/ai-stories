@@ -80,7 +80,7 @@ export const getGame = (id: string): GameDetail => {
   const row = getDb().select().from(games).where(eq(games.id, id)).get();
 
   if (!row) {
-    throw new Error("Game not found");
+    throw new Error("Playthrough not found");
   }
 
   const turnRows = getTurnRows(id);
@@ -162,7 +162,7 @@ export const takeTurn = async (
   onProgress: (progress: TurnProgress) => void,
 ): Promise<GameDetail> => {
   if (busy.has(input.gameId)) {
-    throw new Error("A turn is already being generated for this game");
+    throw new Error("A turn is already being generated for this playthrough");
   }
 
   busy.add(input.gameId);
@@ -171,7 +171,7 @@ export const takeTurn = async (
     const game = getGame(input.gameId);
 
     if (game.state.status !== "active") {
-      throw new Error("This game has ended");
+      throw new Error("This playthrough has ended");
     }
 
     const settings = getSettings();
