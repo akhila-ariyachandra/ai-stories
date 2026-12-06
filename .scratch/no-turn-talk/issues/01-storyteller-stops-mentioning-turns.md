@@ -18,10 +18,10 @@ See the spec: `.scratch/no-turn-talk/spec.md`.
 
 **Status:** ready-for-agent
 
-- [ ] Recent turns in the storyteller's prompt carry no turn numbers. They're headed `Earlier`, or `Just before` for the most recent, with where and when when present, oldest first
-- [ ] The summary request's transcript has no turn numbers, and its instruction says not to mention turns or turn numbers
-- [ ] The Narration rules include the no-turns rule and the no-closing-prompt rule, and the reworded ending rule. A character's question in quotes is still allowed
-- [ ] The Suggested actions' description says they never mention turns
-- [ ] Prompt tests cover the history headings, the new rules and the Suggested actions' description
-- [ ] A test through the mock model checks the summary request
-- [ ] Quality checks and the test suite pass
+- [x] Recent turns in the storyteller's prompt carry no turn numbers. They're headed `Earlier`, or `Just before` for the most recent, with where and when when present, oldest first
+- [x] The summary request's transcript has no turn numbers, and its instruction says not to mention turns or turn numbers
+- [x] The Narration rules include the no-turns rule and the no-closing-prompt rule, and the reworded ending rule. A character's question in quotes is still allowed
+- [x] The Suggested actions' description says they never mention turns
+- [x] Prompt tests cover the history headings, the new rules and the Suggested actions' description
+- [x] A test through the mock model checks the summary request
+- [x] Quality checks and the test suite pass

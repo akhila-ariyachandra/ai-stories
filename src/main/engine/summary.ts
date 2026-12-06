@@ -40,8 +40,8 @@ export const summarize = async (
 
   const transcript = turns
     .map(
-      (turn) =>
-        `Turn ${String(turn.turnNumber)}\nPlayer: ${turn.playerAction}\nNarration: ${turn.outcome}\n${turn.scriptedText}`,
+      (turn, index) =>
+        `### ${index === turns.length - 1 ? "Just before" : "Earlier"}\nPlayer: ${turn.playerAction}\nNarration: ${turn.outcome}\n${turn.scriptedText}`,
     )
     .join("\n\n");
 
@@ -50,7 +50,7 @@ export const summarize = async (
     output: Output.object({ schema: summarySchema }),
     temperature: 0.3,
     instructions: [
-      'You maintain the long-term memory of an interactive story. Merge the new turns into the existing summary. Be concise but never drop facts that might matter later. The narration addresses the player character as "you"; write the summary in third person, past tense, calling the player character by name.',
+      'You maintain the long-term memory of an interactive story. Merge the new turns into the existing summary. Be concise but never drop facts that might matter later. The narration addresses the player character as "you"; write the summary in third person, past tense, calling the player character by name. The story has no turns: don\'t mention turns or turn numbers, and refer to past events only as things that happened in the story.',
       state.world.summaryInstructions,
     ]
       .filter(Boolean)
