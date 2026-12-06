@@ -20,6 +20,10 @@ _Avoid_: Message, step, round
 The story the storyteller writes for a turn, addressed to the player as "you", in the present tense.
 _Avoid_: Outcome, response, message, text
 
+**Secret notes**:
+The storyteller's private notes on a turn, such as plans and characters' thoughts, which the storyteller reads back in later turns and the player sees only in storyteller mode.
+_Avoid_: Secret info, hidden notes, character thoughts
+
 **Suggested action**:
 One of three actions the storyteller offers on the current turn, which the player can pick to fill in their action.
 _Avoid_: Suggestion, option, choice
