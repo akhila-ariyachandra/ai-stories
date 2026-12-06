@@ -7,7 +7,7 @@ import type {
   TurnRecord,
 } from "@shared/game";
 import { newId } from "@shared/world";
-import { and, asc, desc, eq, gt, max } from "drizzle-orm";
+import { and, asc, desc, eq, gt, max, sql } from "drizzle-orm";
 import { getDb } from "./db";
 import { games, turns } from "./db/schema";
 import { summarize } from "./engine/summary";
@@ -53,6 +53,11 @@ const toSummary = (row: GameRow, turnCount: number): GameSummary => ({
   playerName: row.playerName,
   status: row.status,
   turnCount,
+  // A viewed turn at or past the current turn means "follow the current turn"
+  viewedTurn:
+    row.viewedTurn !== null && row.viewedTurn < turnCount
+      ? row.viewedTurn
+      : null,
   createdAt: row.createdAt.getTime(),
   updatedAt: row.updatedAt.getTime(),
 });
@@ -88,11 +93,6 @@ export const getGame = (id: string): GameDetail => {
 
   return {
     ...toSummary(row, turnRows.length),
-    // A viewed turn past the current turn means "follow the current turn"
-    viewedTurn:
-      row.viewedTurn !== null && row.viewedTurn < turnRows.length
-        ? row.viewedTurn
-        : null,
     state,
     turns: turnRows.map(toTurn),
   };
@@ -270,7 +270,11 @@ export const takeTurn = async (
         })
         .run();
       tx.update(games)
-        .set({ status: nextState.status, playerName: nextState.player.name })
+        .set({
+          status: nextState.status,
+          playerName: nextState.player.name,
+          viewedTurn: null,
+        })
         .where(eq(games.id, input.gameId))
         .run();
     });
@@ -291,6 +295,38 @@ export const loadFromTurn = (
   }
 
   deleteTurnsAfter(gameId, turnNumber);
+
+  return getGame(gameId);
+};
+
+/** Saves the turn being read. Null, or the current turn, follows the current turn. */
+export const setViewedTurn = (
+  gameId: string,
+  turnNumber: number | null,
+): GameDetail => {
+  if (
+    turnNumber !== null &&
+    (!Number.isInteger(turnNumber) || turnNumber < 1)
+  ) {
+    throw new Error("Turn numbers start at 1");
+  }
+
+  const db = getDb();
+  const current = db
+    .select({ turnNumber: max(turns.turnNumber) })
+    .from(turns)
+    .where(eq(turns.gameId, gameId))
+    .get();
+  const viewedTurn =
+    turnNumber !== null && turnNumber < (current?.turnNumber ?? 0)
+      ? turnNumber
+      : null;
+
+  // Keeps updated-at as it is, so reading back doesn't reorder the Library
+  db.update(games)
+    .set({ viewedTurn, updatedAt: sql`${games.updatedAt}` })
+    .where(eq(games.id, gameId))
+    .run();
 
   return getGame(gameId);
 };

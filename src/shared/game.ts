@@ -68,13 +68,13 @@ export type GameSummary = {
   playerName: string;
   status: GameStatus;
   turnCount: number;
+  /** The turn being read, or null to follow the current turn */
+  viewedTurn: number | null;
   createdAt: number;
   updatedAt: number;
 };
 
 export type GameDetail = GameSummary & {
-  /** The turn being read, or null to follow the current turn */
-  viewedTurn: number | null;
   state: GameState;
   turns: TurnRecord[];
 };

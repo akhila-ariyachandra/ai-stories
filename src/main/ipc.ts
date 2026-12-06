@@ -8,6 +8,7 @@ import {
   loadFromTurn,
   removeGame,
   setTracked,
+  setViewedTurn,
   startGame,
   takeTurn,
 } from "./games";
@@ -58,6 +59,11 @@ export const registerIpc = (): void => {
   ipcMain.handle(
     CHANNELS.gamesLoadFromTurn,
     (_, gameId: string, turnNumber: number) => loadFromTurn(gameId, turnNumber),
+  );
+  ipcMain.handle(
+    CHANNELS.gamesSetViewedTurn,
+    (_, gameId: string, turnNumber: number | null) =>
+      setViewedTurn(gameId, turnNumber),
   );
   ipcMain.handle(
     CHANNELS.gamesSetTracked,

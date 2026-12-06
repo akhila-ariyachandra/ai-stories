@@ -242,17 +242,42 @@ const Sidebar = ({
   );
 };
 
-// Screen state for now; null follows the current turn
+/**
+ * The viewed turn, starting from the playthrough's saved one; null follows the
+ * current turn. `view` changes the screen only, while `navigate` also updates
+ * the cached playthrough and saves the viewed turn in the background.
+ */
 const useViewedTurn = (game: GameDetail) => {
+  const queryClient = useQueryClient();
   const [saved, setSaved] = useState<number | null>(game.viewedTurn);
   const current = game.turns.length;
   const viewed =
     saved !== null && saved >= 1 && saved < current ? saved : current;
+  const save = useMutation({
+    mutationFn: (turnNumber: number | null) =>
+      window.api.games.setViewedTurn(game.id, turnNumber),
+    // The Library's Continue card says which turn is being read
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["games"] }),
+  });
   const view = (turnNumber: number | null) => {
-    setSaved(turnNumber === null || turnNumber >= current ? null : turnNumber);
+    const next =
+      turnNumber === null || turnNumber >= current ? null : turnNumber;
+
+    setSaved(next);
+
+    return next;
+  };
+  const navigate = (turnNumber: number) => {
+    const next = view(turnNumber);
+
+    queryClient.setQueryData<GameDetail>(
+      ["game", game.id],
+      (cached) => cached && { ...cached, viewedTurn: next },
+    );
+    save.mutate(next);
   };
 
-  return [viewed, view] as const;
+  return [viewed, view, navigate] as const;
 };
 
 const TurnNavigation = ({
@@ -338,7 +363,7 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
   const [guidance, setGuidance] = useState("");
   const [storyteller, setStoryteller] = useState(false);
   const [progress, setProgress] = useState<TurnProgress | null>(null);
-  const [viewed, view] = useViewedTurn(game);
+  const [viewed, view, navigate] = useViewedTurn(game);
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -471,7 +496,7 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
             viewed={pageTurn}
             total={total}
             disabled={busy}
-            onView={view}
+            onView={navigate}
           />
         ) : null}
 

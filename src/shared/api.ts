@@ -47,6 +47,11 @@ export type Api = {
     turn: (input: TurnInput) => Promise<GameDetail>;
     /** Makes an earlier turn the current turn by permanently deleting every turn after it */
     loadFromTurn: (gameId: string, turnNumber: number) => Promise<GameDetail>;
+    /** Saves the turn being read, or null to follow the current turn */
+    setViewedTurn: (
+      gameId: string,
+      turnNumber: number | null,
+    ) => Promise<GameDetail>;
     setTracked: (
       gameId: string,
       itemId: string,
@@ -76,6 +81,7 @@ export const CHANNELS = {
   gamesRemove: "games:remove",
   gamesTurn: "games:turn",
   gamesLoadFromTurn: "games:loadFromTurn",
+  gamesSetViewedTurn: "games:setViewedTurn",
   gamesSetTracked: "games:setTracked",
   gamesProgress: "games:progress",
   settingsGet: "settings:get",

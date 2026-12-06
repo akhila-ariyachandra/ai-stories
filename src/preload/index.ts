@@ -25,6 +25,7 @@ const api: Api = {
     remove: invoke(CHANNELS.gamesRemove),
     turn: invoke(CHANNELS.gamesTurn),
     loadFromTurn: invoke(CHANNELS.gamesLoadFromTurn),
+    setViewedTurn: invoke(CHANNELS.gamesSetViewedTurn),
     setTracked: invoke(CHANNELS.gamesSetTracked),
     onProgress: (callback) => {
       const listener = (_: IpcRendererEvent, progress: TurnProgress) => {

@@ -1,11 +1,18 @@
 import type { GameStatus } from "@shared/game";
+import { eq } from "drizzle-orm";
 import { resolve } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 import { getDb, openDatabase, setDb } from "./db";
 import { games, turns } from "./db/schema";
 import { makeState } from "./engine/test-state";
 import type { playTurn } from "./engine/turn";
-import { getGame, loadFromTurn, takeTurn } from "./games";
+import {
+  getGame,
+  listGames,
+  loadFromTurn,
+  setViewedTurn,
+  takeTurn,
+} from "./games";
 
 // The model-calling step, stubbed so turns can be taken without a model
 vi.mock("./engine/turn", () => ({
@@ -165,4 +172,89 @@ test("taking a turn can first load from an earlier turn, so the current turn can
     "Replayed 3",
   ]);
   expect(detail.state.summary).toBe("played 3 from after 2");
+});
+
+test("set viewed turn saves the turn being read", () => {
+  const id = seedPlaythrough(["active", "active", "active"]);
+
+  expect(setViewedTurn(id, 2).viewedTurn).toBe(2);
+  expect(getGame(id).viewedTurn).toBe(2);
+  expect(setViewedTurn(id, null).viewedTurn).toBeNull();
+  expect(getGame(id).viewedTurn).toBeNull();
+});
+
+test("set viewed turn on the current turn, or past it, follows the current turn", () => {
+  const id = seedPlaythrough(["active", "active", "active"], 1);
+
+  expect(setViewedTurn(id, 3).viewedTurn).toBeNull();
+  expect(getGame(id).viewedTurn).toBeNull();
+  expect(setViewedTurn(id, 9).viewedTurn).toBeNull();
+});
+
+test("set viewed turn rejects turn numbers below 1", () => {
+  const id = seedPlaythrough(["active", "active"], 1);
+
+  expect(() => setViewedTurn(id, 0)).toThrow();
+  expect(() => setViewedTurn(id, 1.5)).toThrow();
+  expect(getGame(id).viewedTurn).toBe(1);
+});
+
+test("set viewed turn does not move the playthrough in the Library", () => {
+  const id = seedPlaythrough(["active", "active", "active"]);
+
+  getDb()
+    .insert(games)
+    .values({
+      id: "game-2",
+      title: "Harbour",
+      playerName: "Bo",
+      initialState: makeState(),
+      updatedAt: new Date(Date.now() + 60_000),
+    })
+    .run();
+  getDb()
+    .update(games)
+    .set({ updatedAt: new Date(Date.now() - 60_000) })
+    .where(eq(games.id, id))
+    .run();
+
+  const before = listGames();
+
+  setViewedTurn(id, 2);
+
+  const after = listGames();
+
+  expect(after.map((game) => game.id)).toEqual(["game-2", id]);
+  expect(after.map((game) => game.updatedAt)).toEqual(
+    before.map((game) => game.updatedAt),
+  );
+});
+
+test("the Library listing includes each playthrough's viewed turn, clamped to the current turn", () => {
+  const id = seedPlaythrough(["active", "active", "active"]);
+
+  setViewedTurn(id, 2);
+  expect(listGames()[0]?.viewedTurn).toBe(2);
+  setViewedTurn(id, null);
+  expect(listGames()[0]?.viewedTurn).toBeNull();
+});
+
+test("a saved viewed turn past the current turn reads back as following the current turn", () => {
+  const id = seedPlaythrough(["active", "active"], 5);
+
+  expect(getGame(id).viewedTurn).toBeNull();
+  expect(listGames()[0]?.viewedTurn).toBeNull();
+});
+
+test("taking a turn clears the viewed turn, so the new current turn comes into view", async () => {
+  const id = seedPlaythrough(["active", "active", "active"], 1);
+
+  const detail = await takeTurn(
+    { gameId: id, action: "Action 4", guidance: "" },
+    () => undefined,
+  );
+
+  expect(detail.turnCount).toBe(4);
+  expect(detail.viewedTurn).toBeNull();
+  expect(getGame(id).viewedTurn).toBeNull();
 });

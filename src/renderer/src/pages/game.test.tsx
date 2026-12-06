@@ -521,3 +521,50 @@ test("taking a turn streams the story on the new turn's page, then shows it as t
   expect(control("Previous turn")?.disabled).toBeFalsy();
   expect(control("Shout")).toBeTruthy();
 });
+
+test("the play screen opens on the playthrough's saved viewed turn", async () => {
+  const get = vi.fn(() => Promise.resolve({ ...threeTurns, viewedTurn: 2 }));
+
+  mockApi({ games: { get } });
+  renderWithApp(<GamePage gameId="game-1" />);
+
+  await screen.findByText("Turn 2 of 3");
+  expect(screen.getByText("Waves crash.")).toBeTruthy();
+  expect(
+    screen.getByText("You're reading turn 2. The story continues to turn 3."),
+  ).toBeTruthy();
+});
+
+test("navigating shows the turn at once and saves the viewed turn in the background, with the current turn saved as null", async () => {
+  // Saves never finish, so the screen can't be waiting on them
+  const setViewedTurn = vi.fn(() => new Promise<GameDetail>(() => undefined));
+
+  mockApi({ games: { setViewedTurn } });
+  renderWithApp(<PlayView game={threeTurns} />);
+
+  await pressed("Previous turn");
+  await screen.findByText("Turn 2 of 3");
+  expect(setViewedTurn).toHaveBeenLastCalledWith("game-1", 2);
+
+  const went = await agent.act({
+    steps: [{ ref: "Go to turn", action: "setValue", args: [1] }],
+  });
+
+  expect(went.ok, went.error?.message).toBe(true);
+  await screen.findByText("Turn 1 of 3");
+  expect(setViewedTurn).toHaveBeenLastCalledWith("game-1", 1);
+
+  await pressed("Next turn");
+  await screen.findByText("Turn 2 of 3");
+  expect(setViewedTurn).toHaveBeenLastCalledWith("game-1", 2);
+
+  await pressed("Next turn");
+  await screen.findByText("Turn 3 of 3");
+  expect(setViewedTurn).toHaveBeenLastCalledWith("game-1", null);
+
+  await pressed("Previous turn");
+  await pressed("Current turn");
+  await screen.findByText("Turn 3 of 3");
+  expect(setViewedTurn).toHaveBeenLastCalledWith("game-1", null);
+  expect(setViewedTurn).toHaveBeenCalledTimes(6);
+});
