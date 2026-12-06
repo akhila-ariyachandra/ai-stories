@@ -50,6 +50,12 @@ The storyteller isn't given any new instructions.
 14. As a player, I want a turn whose narration is only a section to fail like any turn with no narration, so that I never get a blank turn.
 15. As a player, I want Regenerate turn and the opening turn handled the same way, so that every turn is clean.
 16. As a world designer, I want my storyteller instructions unchanged, so that nothing new is added to every world.
+17. As a player, I want a story line that ends in a colon, such as "She leans close and whispers:", kept in the narration, so that the words that follow it aren't lost.
+18. As a player, I want a character's name alone on a line before their speech kept in the narration, so that dialogue written that way isn't hidden.
+19. As a player, I want everyday words such as "Notes:" or "Thoughts:" followed by story text on the same line kept in the narration, so that prose using them isn't cut.
+20. As a player, I want a label the storyteller made up and formatted as a heading or in bold, such as "**Plot threads:**", hidden, so that its own invented sections still stay out of the story.
+21. As a player, I want a section that starts the narration with a heading hidden like any other, so that the very first line can't leak the storyteller's notes.
+22. As a player, I want a label held back while it's still being written, so that I never see a half-typed "Secret no…".
 
 ## Implementation Decisions
 
@@ -83,13 +89,14 @@ The storyteller isn't given any new instructions.
 
 - A good test checks what the player sees and what a turn saves, through public interfaces, not how sections are matched.
 - **Seam 1: the shared helper**, with unit tests covering:
-  - a plain label line, a bold label and a heading label
-  - a known label with text after it
-  - dialogue with a name and a colon left as story
+  - a known label alone on its line, in bold and as a heading
+  - a specific known label with text after it
+  - an unknown label in bold or as a heading, and the same label plain left as story
+  - left as story: dialogue with a name and a colon, a name alone on a line before speech, a story line ending in a colon, and "Notes:" with story text after it
   - several paragraphs before a section kept whole
   - no section at all
-  - only a section
-  - partial text that ends in the middle of a label line
+  - only a section, including a heading label on the first line
+  - partial text that ends in the middle of a label line, held back, while ordinary partial story text isn't
 - **Seam 2: the turn engine against the AI SDK's mock model**, next to the existing turn tests. They cover:
   - a narration with a section saves the story part as the narration
   - the hidden part is added to the turn's Secret notes after the wrap-up's notes
