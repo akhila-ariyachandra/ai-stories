@@ -12,6 +12,7 @@ import { Textarea } from "@ui-sdk/react/textarea";
 import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
 import {
+  confirmDestructive,
   ErrorMessage,
   Spinner,
   SwitchField,
@@ -377,12 +378,13 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
       setProgress(null);
     },
   });
-  const undo = useMutation({
+  const load = useMutation({
     mutationFn: (turnNumber: number) =>
       window.api.games.loadFromTurn(game.id, turnNumber),
-    onSuccess: (detail) => {
+    onSuccess: async (detail) => {
       queryClient.setQueryData(["game", game.id], detail);
       view(null);
+      await queryClient.invalidateQueries({ queryKey: ["games"] });
     },
   });
 
@@ -400,7 +402,7 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
       : undefined;
   const onCurrent = writing === null && viewed === current;
   const outcomeLength = progress?.outcome?.length ?? 0;
-  const busy = turn.isPending || undo.isPending;
+  const busy = turn.isPending || load.isPending;
   const ended = game.state.status !== "active";
 
   useEffect(() => {
@@ -421,6 +423,21 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
         .mutateAsync({ action: value.trim(), guidance })
         .catch(() => undefined);
     }
+  };
+
+  const loadFromViewed = () => {
+    const deleted = current - viewed;
+
+    // Not awaited: the button would stay pending until the dialog is answered
+    void confirmDestructive({
+      title: `Load from turn ${String(viewed)}?`,
+      description: `${String(deleted)} later ${deleted === 1 ? "turn" : "turns"} will be permanently deleted, and turn ${String(viewed)} becomes the current turn.`,
+      confirmLabel: `Load from turn ${String(viewed)}`,
+    }).then((yes) => {
+      if (yes) {
+        load.mutate(viewed);
+      }
+    });
   };
 
   const regenerate = async () => {
@@ -451,18 +468,6 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
               checked={storyteller}
               onChange={setStoryteller}
             />
-            <Button
-              disabled={!lastTurn || lastTurn.turnNumber < 2 || busy}
-              onClick={() =>
-                lastTurn
-                  ? undo
-                      .mutateAsync(lastTurn.turnNumber - 1)
-                      .catch(() => undefined)
-                  : undefined
-              }
-            >
-              Undo last turn
-            </Button>
           </div>
         </div>
 
@@ -534,16 +539,27 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
 
         {record && !onCurrent ? (
           <div className="border-t border-stone-800 px-6 py-4">
-            <p className="mx-auto max-w-3xl text-stone-400">
-              {`You're reading turn ${String(viewed)}. The story continues to turn ${String(current)}.`}
-            </p>
+            <div className="mx-auto flex max-w-3xl flex-col items-start gap-3">
+              <ErrorMessage error={load.error} />
+              <p className="text-stone-400">
+                {`You're reading turn ${String(viewed)}. The story continues to turn ${String(current)}.`}
+              </p>
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  loadFromViewed();
+                }}
+              >
+                Load from this turn
+              </Button>
+            </div>
           </div>
         ) : null}
 
         {(onCurrent || turn.isPending) && !ended ? (
           <div className="border-t border-stone-800 px-6 py-4">
             <div className="mx-auto flex max-w-3xl flex-col gap-3">
-              <ErrorMessage error={turn.error ?? undo.error} />
+              <ErrorMessage error={turn.error} />
               {record ? (
                 <div
                   role="group"
