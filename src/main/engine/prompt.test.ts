@@ -1,4 +1,3 @@
-import type { TurnRecord } from "@shared/game";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -14,7 +13,7 @@ import {
   updateKeywordBlocks,
   watchableEventTriggers,
 } from "./prompt";
-import { makeItem, makeState, makeTrigger } from "./test-state";
+import { makeItem, makeState, makeTrigger, makeTurn } from "./test-state";
 
 describe("splitList", () => {
   it("trims entries and drops blanks", () => {
@@ -195,28 +194,44 @@ describe("buildTurnPrompt", () => {
   });
 
   it("labels each recent turn's narration as Narration", () => {
-    const state = makeState();
-    const turn: TurnRecord = {
-      id: "t1",
-      gameId: "g1",
-      turnNumber: 1,
-      playerAction: "Light the lamp.",
-      guidance: "",
-      evaluation: "",
-      whereWhen: "",
-      outcome: "You strike a match.",
-      secretInfo: "",
-      scriptedText: "",
-      options: [],
-      trackedChanges: [],
-      firedTriggers: [],
-      stateAfter: state,
-      createdAt: 0,
-    };
-    const prompt = buildTurnPrompt(state, [turn], "Look around.", []);
+    const prompt = buildTurnPrompt(
+      makeState(),
+      [makeTurn({ outcome: "You strike a match." })],
+      "Look around.",
+      [],
+    );
 
     expect(prompt).toContain("Narration: You strike a match.");
     expect(prompt).not.toContain("Story: ");
+  });
+
+  it("heads recent turns Earlier and Just before, oldest first, with no turn numbers", () => {
+    const state = makeState();
+    const turn = (turnNumber: number, outcome: string, whereWhen: string) =>
+      makeTurn({
+        id: `t${String(turnNumber)}`,
+        turnNumber,
+        playerAction: "Wait.",
+        whereWhen,
+        outcome,
+      });
+    const prompt = buildTurnPrompt(
+      state,
+      [
+        turn(2, "The tide turns.", "The Salt Cup, evening"),
+        turn(3, "A bell rings.", ""),
+        turn(4, "The door opens.", "The Salt Cup, night"),
+      ],
+      "Look around.",
+      [],
+    );
+
+    expect(prompt).toContain(
+      "### Earlier (The Salt Cup, evening)\nPlayer: Wait.\nNarration: The tide turns.\n\n" +
+        "### Earlier\nPlayer: Wait.\nNarration: A bell rings.\n\n" +
+        "### Just before (The Salt Cup, night)\nPlayer: Wait.\nNarration: The door opens.",
+    );
+    expect(prompt).not.toMatch(/turn \d/i);
   });
 
   it("keeps the narration rules in force over the storyteller directions", () => {
@@ -297,8 +312,22 @@ describe("buildSystemPrompt", () => {
         /finish their side of a conversation: a full answer, a reaction and a follow-up/,
     },
     {
-      rule: "ends the turn on the player's move",
-      phrase: /clearly the player's move/,
+      rule: "ends at a moment that calls for the player's response, without asking them",
+      phrase:
+        /end at a moment in the story that calls for the player's response.*without asking the player directly/i,
+    },
+    {
+      rule: "never mentions turns",
+      phrase: /the story has no turns.*never mention turns, turn numbers/i,
+    },
+    {
+      rule: "never ends with a prompt to the player",
+      phrase:
+        /never end with a question or prompt to the player.*What do you do\?/i,
+    },
+    {
+      rule: "still lets a character's quoted question end the narration",
+      phrase: /a character's question in quotes is fine/i,
     },
     {
       rule: "shows the player's speech as said, adding nothing",
@@ -437,6 +466,15 @@ describe("describeResponseFormat", () => {
 
     expect(text).not.toContain("options");
     expect(text).not.toContain("narration");
+  });
+
+  it("tells the model the suggested actions never mention turns", () => {
+    const text = describeResponseFormat(buildWrapUpSchema(makeState(), []));
+    const options = text
+      .split("\n")
+      .find((line) => line.startsWith("- options"));
+
+    expect(options).toMatch(/never mention turns/i);
   });
 
   it("tells the model the suggested actions are a list of 3 strings", () => {

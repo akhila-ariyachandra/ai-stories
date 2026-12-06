@@ -186,6 +186,97 @@ describe("splitNarration", () => {
     });
   });
 
+  describe("a closing stock prompt", () => {
+    it.each([
+      "What do you do?",
+      "What do you do now?",
+      "What will you do?",
+      "What will you do next?",
+      "What's your next move?",
+      "How do you respond?",
+    ])("drops %j at the end", (prompt) => {
+      expect(splitNarration(`You wake.\n\n${prompt}`)).toEqual({
+        narration: "You wake.",
+        secretNotes: "",
+      });
+    });
+
+    it("drops every stock prompt in a row at the end", () => {
+      expect(
+        story("You wake.\n\nWhat do you do?\n\n**What will you do next?**"),
+      ).toBe("You wake.");
+    });
+
+    it.each([
+      "WHAT DO YOU DO?",
+      "**What do you do?**",
+      "*What will you do next?*",
+      "What do you do...?",
+      "What do you do?...",
+      "What do you do…",
+      "**What’s your next move?…**",
+    ])(
+      "drops %j ignoring case, bold markers and a trailing ellipsis",
+      (prompt) => {
+        expect(story(`You wake.\n${prompt}`)).toBe("You wake.");
+      },
+    );
+
+    it.each(['"What do you do?"', "“What will you do?” Marta asks."])(
+      "keeps a question in quotes at the end: %j",
+      (line) => {
+        expect(story(`You wake.\n${line}`)).toBe(`You wake.\n\n${line}`);
+      },
+    );
+
+    it("keeps a stock prompt in the middle of the story", () => {
+      expect(story("You wake.\nWhat do you do?\nThe lamp gutters.")).toBe(
+        "You wake.\n\nWhat do you do?\n\nThe lamp gutters.",
+      );
+    });
+
+    it("keeps a stock prompt after a storyteller section in that section", () => {
+      expect(
+        splitNarration("You wake.\nSecret notes: Marta lies.\nWhat do you do?"),
+      ).toEqual({
+        narration: "You wake.",
+        secretNotes: "Secret notes: Marta lies.\nWhat do you do?",
+      });
+    });
+
+    it("drops it from narration that is still being written", () => {
+      expect(
+        splitNarration("You wake.\nWhat do you do?", { streaming: true })
+          .narration,
+      ).toBe("You wake.");
+    });
+
+    it.each(["What do you", "How do", "what will you do n", "**What’s your"])(
+      "holds back an unfinished last paragraph that starts like one: %j",
+      (line) => {
+        expect(
+          splitNarration(`You wake.\n\n${line}`, { streaming: true }).narration,
+        ).toBe("You wake.");
+      },
+    );
+
+    it("shows the held-back start once more story follows", () => {
+      expect(
+        splitNarration("You wake.\nWhat do you mean, gone?\nShe", {
+          streaming: true,
+        }).narration,
+      ).toBe("You wake.\n\nWhat do you mean, gone?\n\nShe");
+      expect(
+        splitNarration("You wake.\nWhat do you mean", { streaming: true })
+          .narration,
+      ).toBe("You wake.\n\nWhat do you mean");
+    });
+
+    it("shows an unfinished start once the narration ends", () => {
+      expect(story("You wake.\nWhat do you")).toBe("You wake.\n\nWhat do you");
+    });
+  });
+
   it("hides nothing when there is no section", () => {
     expect(splitNarration("You wake.\nThe lamp is out.")).toEqual({
       narration: "You wake.\n\nThe lamp is out.",
