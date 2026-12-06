@@ -20,6 +20,11 @@ export type TurnInput = {
   action: string;
   /** Storyteller-mode direct instruction for this turn */
   guidance: string;
+  /**
+   * Load from this turn before taking the turn, for Regenerate turn. Unlike
+   * games.loadFromTurn it accepts 0, which deletes every turn.
+   */
+  loadFromTurn?: number;
 };
 
 /** The API exposed to the renderer through the preload script */
@@ -40,7 +45,8 @@ export type Api = {
     start: (input: StartGameInput) => Promise<GameDetail>;
     remove: (id: string) => Promise<void>;
     turn: (input: TurnInput) => Promise<GameDetail>;
-    undo: (gameId: string) => Promise<GameDetail>;
+    /** Makes an earlier turn the current turn by permanently deleting every turn after it */
+    loadFromTurn: (gameId: string, turnNumber: number) => Promise<GameDetail>;
     setTracked: (
       gameId: string,
       itemId: string,
@@ -69,7 +75,7 @@ export const CHANNELS = {
   gamesStart: "games:start",
   gamesRemove: "games:remove",
   gamesTurn: "games:turn",
-  gamesUndo: "games:undo",
+  gamesLoadFromTurn: "games:loadFromTurn",
   gamesSetTracked: "games:setTracked",
   gamesProgress: "games:progress",
   settingsGet: "settings:get",

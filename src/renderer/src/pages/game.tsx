@@ -258,26 +258,44 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
   );
 
   const turn = useMutation({
-    mutationFn: (value: { action: string; guidance: string }) =>
-      window.api.games.turn({ gameId: game.id, ...value }),
+    mutationFn: (value: {
+      action: string;
+      guidance: string;
+      loadFromTurn?: number;
+    }) => window.api.games.turn({ gameId: game.id, ...value }),
     onSuccess: async (detail) => {
       queryClient.setQueryData(["game", game.id], detail);
       setAction("");
       setGuidance("");
       await queryClient.invalidateQueries({ queryKey: ["games"] });
     },
+    onError: async (_, value) => {
+      // Turns may have been deleted before the turn failed
+      if (value.loadFromTurn !== undefined) {
+        const detail = await window.api.games.get(game.id);
+
+        queryClient.setQueryData(["game", game.id], detail);
+      }
+    },
     onSettled: () => {
       setProgress(null);
     },
   });
   const undo = useMutation({
-    mutationFn: () => window.api.games.undo(game.id),
+    mutationFn: (turnNumber: number) =>
+      window.api.games.loadFromTurn(game.id, turnNumber),
     onSuccess: (detail) => {
       queryClient.setQueryData(["game", game.id], detail);
     },
   });
 
   const lastTurn = game.turns.at(-1);
+  // While a turn is regenerated, hide the turns it replaces
+  const loadingFrom = turn.isPending ? turn.variables.loadFromTurn : undefined;
+  const shownTurns =
+    loadingFrom === undefined
+      ? game.turns
+      : game.turns.filter((record) => record.turnNumber <= loadingFrom);
   const turnCount = game.turns.length;
   const outcomeLength = progress?.outcome?.length ?? 0;
   const busy = turn.isPending || undo.isPending;
@@ -299,11 +317,12 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
       return;
     }
 
-    await undo.mutateAsync();
+    // Load from the turn before, then play the same action again
     await turn
       .mutateAsync({
         action: lastTurn.playerAction,
         guidance: lastTurn.guidance,
+        loadFromTurn: lastTurn.turnNumber - 1,
       })
       .catch(() => undefined);
   };
@@ -330,8 +349,14 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
               Retry last turn
             </Button>
             <Button
-              disabled={!lastTurn || busy}
-              onClick={() => undo.mutateAsync().catch(() => undefined)}
+              disabled={!lastTurn || lastTurn.turnNumber < 2 || busy}
+              onClick={() =>
+                lastTurn
+                  ? undo
+                      .mutateAsync(lastTurn.turnNumber - 1)
+                      .catch(() => undefined)
+                  : undefined
+              }
             >
               Undo last turn
             </Button>
@@ -346,7 +371,7 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
                 className="text-stone-300"
               />
             ) : null}
-            {game.turns.map((record) => (
+            {shownTurns.map((record) => (
               <Turn key={record.id} turn={record} storyteller={storyteller} />
             ))}
             {turn.isPending ? (

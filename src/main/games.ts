@@ -7,7 +7,7 @@ import type {
   TurnRecord,
 } from "@shared/game";
 import { newId } from "@shared/world";
-import { and, asc, desc, eq, max } from "drizzle-orm";
+import { and, asc, desc, eq, gt, max } from "drizzle-orm";
 import { getDb } from "./db";
 import { games, turns } from "./db/schema";
 import { summarize } from "./engine/summary";
@@ -88,6 +88,11 @@ export const getGame = (id: string): GameDetail => {
 
   return {
     ...toSummary(row, turnRows.length),
+    // A viewed turn past the current turn means "follow the current turn"
+    viewedTurn:
+      row.viewedTurn !== null && row.viewedTurn < turnRows.length
+        ? row.viewedTurn
+        : null,
     state,
     turns: turnRows.map(toTurn),
   };
@@ -154,6 +159,44 @@ export const removeGame = (id: string): void => {
   getDb().delete(games).where(eq(games.id, id)).run();
 };
 
+/**
+ * Deletes every turn after the given one in one transaction, takes the status
+ * from that turn's snapshot and clears the viewed turn. Turn 0 deletes every
+ * turn. The current turn, or one past it, changes nothing.
+ */
+const deleteTurnsAfter = (gameId: string, turnNumber: number): void => {
+  getDb().transaction((tx) => {
+    const current = tx
+      .select({ turnNumber: max(turns.turnNumber) })
+      .from(turns)
+      .where(eq(turns.gameId, gameId))
+      .get();
+
+    if (turnNumber >= (current?.turnNumber ?? 0)) {
+      return;
+    }
+
+    tx.delete(turns)
+      .where(and(eq(turns.gameId, gameId), gt(turns.turnNumber, turnNumber)))
+      .run();
+
+    const game = tx.select().from(games).where(eq(games.id, gameId)).get();
+    const turn = tx
+      .select({ stateAfter: turns.stateAfter })
+      .from(turns)
+      .where(and(eq(turns.gameId, gameId), eq(turns.turnNumber, turnNumber)))
+      .get();
+    const state = turn?.stateAfter ?? game?.initialState;
+
+    if (state) {
+      tx.update(games)
+        .set({ status: state.status, viewedTurn: null })
+        .where(eq(games.id, gameId))
+        .run();
+    }
+  });
+};
+
 /** Games currently generating a turn, to reject double submissions */
 const busy = new Set<string>();
 
@@ -168,6 +211,14 @@ export const takeTurn = async (
   busy.add(input.gameId);
 
   try {
+    if (input.loadFromTurn !== undefined) {
+      if (!Number.isInteger(input.loadFromTurn) || input.loadFromTurn < 0) {
+        throw new Error("Turn numbers start at 0");
+      }
+
+      deleteTurnsAfter(input.gameId, input.loadFromTurn);
+    }
+
     const game = getGame(input.gameId);
 
     if (game.state.status !== "active") {
@@ -230,28 +281,16 @@ export const takeTurn = async (
   }
 };
 
-export const undoTurn = (gameId: string): GameDetail => {
-  const db = getDb();
-  const last = db
-    .select({ turnNumber: max(turns.turnNumber) })
-    .from(turns)
-    .where(eq(turns.gameId, gameId))
-    .get();
-
-  if (last?.turnNumber) {
-    db.delete(turns)
-      .where(
-        and(eq(turns.gameId, gameId), eq(turns.turnNumber, last.turnNumber)),
-      )
-      .run();
+/** Makes an earlier turn the current turn by permanently deleting every turn after it */
+export const loadFromTurn = (
+  gameId: string,
+  turnNumber: number,
+): GameDetail => {
+  if (!Number.isInteger(turnNumber) || turnNumber < 1) {
+    throw new Error("Turn numbers start at 1");
   }
 
-  const game = getGame(gameId);
-
-  db.update(games)
-    .set({ status: game.state.status })
-    .where(eq(games.id, gameId))
-    .run();
+  deleteTurnsAfter(gameId, turnNumber);
 
   return getGame(gameId);
 };

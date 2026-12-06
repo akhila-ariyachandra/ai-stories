@@ -73,6 +73,8 @@ export type GameSummary = {
 };
 
 export type GameDetail = GameSummary & {
+  /** The turn being read, or null to follow the current turn */
+  viewedTurn: number | null;
   state: GameState;
   turns: TurnRecord[];
 };

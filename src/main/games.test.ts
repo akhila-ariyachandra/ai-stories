@@ -1,0 +1,168 @@
+import type { GameStatus } from "@shared/game";
+import { resolve } from "node:path";
+import { beforeEach, expect, test, vi } from "vitest";
+import { getDb, openDatabase, setDb } from "./db";
+import { games, turns } from "./db/schema";
+import { makeState } from "./engine/test-state";
+import type { playTurn } from "./engine/turn";
+import { getGame, loadFromTurn, takeTurn } from "./games";
+
+// The model-calling step, stubbed so turns can be taken without a model
+vi.mock("./engine/turn", () => ({
+  playTurn: vi.fn(
+    ({ state, turnNumber, action, guidance }: Parameters<typeof playTurn>[0]) =>
+      Promise.resolve({
+        state: {
+          ...state,
+          summary: `played ${String(turnNumber)} from ${state.summary}`,
+        },
+        turn: {
+          turnNumber,
+          playerAction: action,
+          guidance,
+          evaluation: "",
+          whereWhen: "",
+          outcome: `Replayed ${String(turnNumber)}`,
+          secretInfo: "",
+          scriptedText: "",
+          options: [],
+          trackedChanges: [],
+          firedTriggers: [],
+        },
+      }),
+  ),
+}));
+
+const migrationsFolder = resolve(import.meta.dirname, "../../drizzle");
+
+beforeEach(() => {
+  setDb(openDatabase(":memory:", migrationsFolder));
+});
+
+/** Seeds a playthrough with one turn per status, numbered from 1 */
+const seedPlaythrough = (
+  statuses: GameStatus[] = [],
+  viewedTurn: number | null = null,
+) => {
+  const db = getDb();
+
+  db.insert(games)
+    .values({
+      id: "game-1",
+      title: "Island",
+      playerName: "Ada",
+      status: statuses.at(-1) ?? "active",
+      viewedTurn,
+      initialState: makeState({ summary: "start" }),
+    })
+    .run();
+
+  statuses.forEach((status, index) => {
+    const turnNumber = index + 1;
+
+    db.insert(turns)
+      .values({
+        id: `turn-${String(turnNumber)}`,
+        gameId: "game-1",
+        turnNumber,
+        playerAction: `Action ${String(turnNumber)}`,
+        outcome: `Outcome ${String(turnNumber)}`,
+        options: [],
+        trackedChanges: [],
+        firedTriggers: [],
+        stateAfter: makeState({
+          summary: `after ${String(turnNumber)}`,
+          status,
+        }),
+      })
+      .run();
+  });
+
+  return "game-1";
+};
+
+test("an existing playthrough reads back with no viewed turn", () => {
+  const id = seedPlaythrough(["active", "active"]);
+
+  expect(getGame(id).viewedTurn).toBeNull();
+});
+
+test("load from turn deletes exactly the later turns and makes that turn current", () => {
+  const id = seedPlaythrough(["active", "active", "active", "active"]);
+
+  const detail = loadFromTurn(id, 2);
+
+  expect(detail.turnCount).toBe(2);
+  expect(detail.turns.map((turn) => turn.playerAction)).toEqual([
+    "Action 1",
+    "Action 2",
+  ]);
+  expect(detail.state.summary).toBe("after 2");
+  expect(getGame(id)).toEqual(detail);
+});
+
+test("load from turn takes the status from that turn's snapshot, reopening an ended playthrough", () => {
+  const id = seedPlaythrough(["active", "active", "defeat"]);
+
+  expect(getGame(id).status).toBe("defeat");
+
+  const detail = loadFromTurn(id, 2);
+
+  expect(detail.status).toBe("active");
+  expect(detail.state.status).toBe("active");
+  expect(getGame(id).status).toBe("active");
+});
+
+test("load from turn clears the viewed turn", () => {
+  const id = seedPlaythrough(["active", "active", "active", "active"], 2);
+
+  expect(getGame(id).viewedTurn).toBe(2);
+  expect(loadFromTurn(id, 3).viewedTurn).toBeNull();
+  expect(loadFromTurn(id, 1).viewedTurn).toBeNull();
+});
+
+test("load from the current turn, or past it, changes nothing", () => {
+  const id = seedPlaythrough(["active", "active", "victory"], 1);
+  const before = getGame(id);
+
+  expect(loadFromTurn(id, 3)).toEqual(before);
+  expect(loadFromTurn(id, 7)).toEqual(before);
+  expect(getGame(id)).toEqual(before);
+});
+
+test("load from turn rejects turn numbers below 1 and deletes nothing", () => {
+  const id = seedPlaythrough(["active", "active"]);
+
+  expect(() => loadFromTurn(id, 0)).toThrow();
+  expect(() => loadFromTurn(id, -1)).toThrow();
+  expect(getGame(id).turnCount).toBe(2);
+});
+
+test("taking a turn can first load from turn 0, so turn 1 can be regenerated", async () => {
+  const id = seedPlaythrough(["defeat"]);
+
+  const detail = await takeTurn(
+    { gameId: id, action: "Action 1", guidance: "", loadFromTurn: 0 },
+    () => undefined,
+  );
+
+  expect(detail.turns.map((turn) => turn.outcome)).toEqual(["Replayed 1"]);
+  expect(detail.state.summary).toBe("played 1 from start");
+  expect(detail.status).toBe("active");
+});
+
+test("taking a turn can first load from an earlier turn, so the current turn can be regenerated", async () => {
+  const id = seedPlaythrough(["active", "active", "active"]);
+
+  const detail = await takeTurn(
+    { gameId: id, action: "Action 3", guidance: "", loadFromTurn: 2 },
+    () => undefined,
+  );
+
+  expect(detail.turns.map((turn) => turn.outcome)).toEqual([
+    "Outcome 1",
+    "Outcome 2",
+    "Replayed 3",
+  ]);
+  expect(detail.state.summary).toBe("played 3 from after 2");
+});

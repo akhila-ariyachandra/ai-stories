@@ -31,10 +31,12 @@ export const games = sqliteTable(
     title: text("title").notNull(),
     playerName: text("player_name").notNull(),
     status: text("status").$type<GameStatus>().notNull().default("active"),
-    /** State before the first turn, used when every turn is undone */
+    /** State before the first turn, used when every turn is deleted */
     initialState: text("initial_state", { mode: "json" })
       .$type<GameState>()
       .notNull(),
+    /** The turn being read, or null to follow the current turn */
+    viewedTurn: integer("viewed_turn"),
     ...timestamps,
   },
   (table) => [index("games_world_idx").on(table.worldId)],

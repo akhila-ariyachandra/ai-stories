@@ -1,6 +1,6 @@
 import { app, BrowserWindow, shell } from "electron";
 import { join } from "node:path";
-import { getDb } from "./db";
+import { openDatabase, setDb } from "./db";
 import { registerIpc } from "./ipc";
 
 const createWindow = () => {
@@ -42,7 +42,14 @@ const createWindow = () => {
 
 void app.whenReady().then(() => {
   // Open the database and run migrations before anything else
-  getDb();
+  setDb(
+    openDatabase(
+      join(app.getPath("userData"), "ai-stories.sqlite"),
+      app.isPackaged
+        ? join(process.resourcesPath, "drizzle")
+        : join(app.getAppPath(), "drizzle"),
+    ),
+  );
   registerIpc();
   createWindow();
 

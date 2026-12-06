@@ -33,17 +33,34 @@ const game: GameDetail = {
   title: "Island",
   playerName: "Ann",
   status: "active",
-  turnCount: 1,
+  turnCount: 2,
   createdAt: 0,
   updatedAt: 0,
+  viewedTurn: null,
   state,
   turns: [
     {
       id: "turn-1",
       gameId: "game-1",
       turnNumber: 1,
-      playerAction: "Look around",
+      playerAction: "Wake up",
       guidance: "",
+      evaluation: "SUCCESS",
+      whereWhen: "Beach",
+      outcome: "Sand everywhere.",
+      secretInfo: "",
+      scriptedText: "",
+      options: ["Stand up", "Go back to sleep", "Call for help"],
+      trackedChanges: [],
+      firedTriggers: [],
+      createdAt: 0,
+    },
+    {
+      id: "turn-2",
+      gameId: "game-1",
+      turnNumber: 2,
+      playerAction: "Look around",
+      guidance: "A gull cries",
       evaluation: "SUCCESS",
       whereWhen: "Beach",
       outcome: "Waves crash.",
@@ -57,12 +74,19 @@ const game: GameDetail = {
   ],
 };
 
-test("an agent can act, follow a suggestion, direct the story and undo", async () => {
+/** The same playthrough with only its first turn */
+const firstTurnOnly: GameDetail = {
+  ...game,
+  turnCount: 1,
+  turns: game.turns.slice(0, 1),
+};
+
+test("an agent can act, follow a suggestion, direct the story, retry and undo", async () => {
   const turn = vi.fn(() => Promise.resolve(game));
-  const undo = vi.fn(() => Promise.resolve(game));
+  const loadFromTurn = vi.fn(() => Promise.resolve(game));
   const setTracked = vi.fn(() => Promise.resolve(game));
 
-  mockApi({ games: { turn, undo, setTracked } });
+  mockApi({ games: { turn, loadFromTurn, setTracked } });
   renderWithApp(<PlayView game={game} />);
 
   const components = agent
@@ -149,12 +173,89 @@ test("an agent can act, follow a suggestion, direct the story and undo", async (
     });
   });
 
+  const retried = await agent.act({
+    steps: [{ ref: "Retry last turn", action: "press" }],
+  });
+
+  expect(retried.ok, retried.error?.message).toBe(true);
+  await waitFor(() => {
+    expect(turn).toHaveBeenLastCalledWith({
+      gameId: "game-1",
+      action: "Look around",
+      guidance: "A gull cries",
+      loadFromTurn: 1,
+    });
+  });
+
   const undone = await agent.act({
     steps: [{ ref: "Undo last turn", action: "press" }],
   });
 
   expect(undone.ok, undone.error?.message).toBe(true);
   await waitFor(() => {
-    expect(undo).toHaveBeenCalledWith("game-1");
+    expect(loadFromTurn).toHaveBeenCalledWith("game-1", 1);
+  });
+});
+
+test("on turn 1, retry plays turn 1 again from the start and undo is unavailable", async () => {
+  const turn = vi.fn(() => Promise.resolve(firstTurnOnly));
+
+  mockApi({ games: { turn } });
+  renderWithApp(<PlayView game={firstTurnOnly} />);
+
+  expect(
+    agent.snapshot().find((entry) => entry.label === "Undo last turn")
+      ?.disabled,
+  ).toBe(true);
+
+  const retried = await agent.act({
+    steps: [{ ref: "Retry last turn", action: "press" }],
+  });
+
+  expect(retried.ok, retried.error?.message).toBe(true);
+  await waitFor(() => {
+    expect(turn).toHaveBeenLastCalledWith({
+      gameId: "game-1",
+      action: "Wake up",
+      guidance: "",
+      loadFromTurn: 0,
+    });
+  });
+});
+
+test("while retrying, the turn being replaced is hidden, and a failed retry reloads the playthrough", async () => {
+  let fail: (error: Error) => void = () => undefined;
+  const turn = vi.fn(
+    () =>
+      new Promise<GameDetail>((_, reject) => {
+        fail = reject;
+      }),
+  );
+  const get = vi.fn(() => Promise.resolve(game));
+
+  mockApi({ games: { turn, get } });
+  renderWithApp(<PlayView game={game} />);
+
+  expect(screen.getByText("Waves crash.")).toBeTruthy();
+
+  // The press settles once the turn does
+  const retrying = agent.act({
+    steps: [{ ref: "Retry last turn", action: "press" }],
+  });
+
+  await waitFor(() => {
+    expect(screen.queryByText("Waves crash.")).toBeNull();
+  });
+  expect(screen.getByText("Sand everywhere.")).toBeTruthy();
+
+  fail(new Error("The model is offline"));
+
+  const retried = await retrying;
+
+  expect(retried.ok, retried.error?.message).toBe(true);
+
+  await screen.findByText("The model is offline");
+  await waitFor(() => {
+    expect(get).toHaveBeenCalledWith("game-1");
   });
 });
