@@ -952,3 +952,23 @@ test("a playthrough ended before its opening turn shows its ending instead of Be
   expect(screen.getByText(/The story has ended/)).toBeTruthy();
   expect(control("Begin story")).toBeUndefined();
 });
+
+test("the turn bar reads Turn [n] of N, with the turn number editable in place", () => {
+  mockApi();
+  renderWithApp(<PlayView game={threeTurns} />);
+
+  const bar = screen.getByRole("navigation", { name: "Turns" });
+  const field = within(bar).getByLabelText("Go to turn");
+  const before = within(bar).getByText("Turn", { exact: true });
+  const after = within(bar).getByText("of 3", { exact: true });
+  const follows = (a: Node, b: Node) =>
+    Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  expect((field as HTMLInputElement).value).toBe("3");
+  expect(follows(before, field)).toBe(true);
+  expect(follows(field, after)).toBe(true);
+  expect(within(bar).getByText("Go to turn").closest(".sr-only")).toBeTruthy();
+  expect(within(bar).getByText("Turn 3 of 3").getAttribute("aria-live")).toBe(
+    "polite",
+  );
+});

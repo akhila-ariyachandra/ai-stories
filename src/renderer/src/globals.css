@@ -45,3 +45,16 @@
   flex-direction: row;
   align-items: center;
 }
+
+/* web.css shapes this control as the middle of a stepper; here it stands alone */
+.turn-position [data-slot="number-input-control"] {
+  width: 3.5rem;
+  margin-inline: 0;
+  border-radius: var(--ui-radius);
+  font-weight: 500;
+
+  &[data-disabled] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}

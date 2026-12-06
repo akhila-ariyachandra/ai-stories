@@ -329,29 +329,13 @@ const TurnNavigation = ({
       >
         Previous turn
       </Button>
-      <p aria-live="polite" className="px-2 text-stone-300">
+      <p aria-live="polite" className="sr-only">
         {`Turn ${String(turnNumber)} of ${String(turnTotal)}`}
       </p>
-      <Button
-        disabled={disabled || turnNumber >= turnTotal}
-        onClick={() => {
-          go(turnNumber + 1);
-        }}
-      >
-        Next turn
-      </Button>
-      <Button
-        disabled={disabled || turnNumber >= turnTotal}
-        onClick={() => {
-          go(turnTotal);
-        }}
-      >
-        Current turn
-      </Button>
-      <Field className="flex items-center gap-2">
-        <FieldLabel className="text-stone-400">Go to turn</FieldLabel>
+      <Field className="turn-position flex flex-row items-center gap-2 px-1 text-stone-300">
+        <span aria-hidden="true">Turn</span>
+        <FieldLabel className="sr-only">Go to turn</FieldLabel>
         <NumberInput
-          className="w-20"
           value={draft ?? turnNumber}
           min={1}
           max={turnTotal}
@@ -386,7 +370,24 @@ const TurnNavigation = ({
             <NumberInputControl />
           </NumberInputGroup>
         </NumberInput>
+        <span aria-hidden="true">{`of ${String(turnTotal)}`}</span>
       </Field>
+      <Button
+        disabled={disabled || turnNumber >= turnTotal}
+        onClick={() => {
+          go(turnNumber + 1);
+        }}
+      >
+        Next turn
+      </Button>
+      <Button
+        disabled={disabled || turnNumber >= turnTotal}
+        onClick={() => {
+          go(turnTotal);
+        }}
+      >
+        Current turn
+      </Button>
     </nav>
   );
 };
