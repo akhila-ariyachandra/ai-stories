@@ -18,6 +18,11 @@ const playthrough = (overrides: Partial<GameSummary>): GameSummary => ({
   ...overrides,
 });
 
+// The last-played date as the card shows it, with its spaces as the text query sees them
+const lastPlayed = new Date(0)
+  .toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+  .replace(/\s+/g, " ");
+
 test("the Continue card says which turn is being read, or just the turn number on the current turn", async () => {
   mockApi({
     worlds: { list: () => Promise.resolve([]) },
@@ -31,9 +36,8 @@ test("the Continue card says which turn is being read, or just the turn number o
   });
   renderWithApp(<HomePage />);
 
-  expect(await screen.findByText(/Ann · Reading turn 4 of 9 ·/)).toBeTruthy();
-  expect(screen.getByText(/Bo · turn 9 ·/)).toBeTruthy();
-  expect(screen.queryByText(/Bo · Reading turn/)).toBeNull();
+  await screen.findByText(`Ann · Reading turn 4 of 9 · ${lastPlayed}`);
+  screen.getByText(`Bo · turn 9 · ${lastPlayed}`);
 });
 
 test("the Continue card says a playthrough with no turns is not started", async () => {
@@ -45,6 +49,6 @@ test("the Continue card says a playthrough with no turns is not started", async 
   });
   renderWithApp(<HomePage />);
 
-  expect(await screen.findByText(/Ann · Not started ·/)).toBeTruthy();
+  await screen.findByText(`Ann · Not started · ${lastPlayed}`);
   expect(screen.queryByText(/turn 0/)).toBeNull();
 });
