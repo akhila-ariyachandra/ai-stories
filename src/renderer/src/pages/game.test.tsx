@@ -861,3 +861,19 @@ test("while the opening turn is written, the play screen streams it instead of o
   expect(screen.getByText("Turn 1 of 1")).toBeTruthy();
   expect(control("Stand up")).toBeTruthy();
 });
+
+test("a playthrough ended before its opening turn shows its ending instead of Begin story", () => {
+  mockApi();
+  renderWithApp(
+    <PlayView
+      game={{
+        ...notStarted,
+        status: "defeat",
+        state: { ...notStarted.state, status: "defeat" },
+      }}
+    />,
+  );
+
+  expect(screen.getByText(/The story has ended/)).toBeTruthy();
+  expect(control("Begin story")).toBeUndefined();
+});

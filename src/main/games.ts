@@ -222,13 +222,17 @@ export const startGame = (
     })
     .run();
 
-  beginStory(id, onProgress).catch(() => undefined);
+  // Start-of-playthrough triggers can end it before the story begins
+  if (state.status === "active") {
+    beginStory(id, onProgress).catch(() => undefined);
+  }
 
   return getGame(id);
 };
 
 export const removeGame = (id: string): void => {
   getDb().delete(games).where(eq(games.id, id)).run();
+  openingTurnErrors.delete(id);
 };
 
 /**

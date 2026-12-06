@@ -419,31 +419,27 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
     setGuidance("");
     await queryClient.invalidateQueries({ queryKey: ["games"] });
   };
+  const writeTurnCallbacks = {
+    // Progress from a turn written in the background may be left over
+    onMutate: () => {
+      setProgress(null);
+    },
+    onSuccess: showWrittenTurn,
+    onSettled: () => {
+      setProgress(null);
+    },
+  };
   const turn = useMutation({
     mutationFn: (value: {
       action: string;
       guidance: string;
       loadFromTurn?: number;
     }) => window.api.games.turn({ gameId: game.id, ...value }),
-    // Progress from a turn written in the background may be left over
-    onMutate: () => {
-      setProgress(null);
-    },
-    onSuccess: showWrittenTurn,
-    onSettled: () => {
-      setProgress(null);
-    },
+    ...writeTurnCallbacks,
   });
   const begin = useMutation({
     mutationFn: () => window.api.games.beginStory(game.id),
-    // Progress from a turn written in the background may be left over
-    onMutate: () => {
-      setProgress(null);
-    },
-    onSuccess: showWrittenTurn,
-    onSettled: () => {
-      setProgress(null);
-    },
+    ...writeTurnCallbacks,
   });
   const load = useMutation({
     mutationFn: (turnNumber: number) =>
@@ -610,7 +606,7 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
           </div>
         </div>
 
-        {!currentTurn && !writing ? (
+        {!currentTurn && !writing && !ended ? (
           <div className="border-t border-stone-800 px-6 py-4">
             <div className="mx-auto flex max-w-3xl flex-col items-start gap-3">
               <ErrorMessage

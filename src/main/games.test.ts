@@ -472,3 +472,33 @@ test("begin story refuses while the opening turn is being written, without forge
   expect(detail.turnCount).toBe(1);
   expect(detail.openingTurnError).toBeNull();
 });
+
+test("a playthrough ended by its start-of-playthrough triggers writes no opening turn", async () => {
+  const base = emptyWorld();
+  const world = createWorld({
+    ...base,
+    triggers: [
+      makeTrigger({
+        triggerOnStartOfGame: true,
+        effects: { endsGame: "defeat" },
+      }),
+    ],
+  });
+  const started = startGame(
+    {
+      worldId: world.id,
+      characterId: base.characters[0]?.id ?? "",
+      name: "Ada",
+      description: "",
+    },
+    () => undefined,
+  );
+
+  expect(started.writingTurn).toBe(false);
+  expect(started.status).toBe("defeat");
+
+  const detail = await settled(started.id);
+
+  expect(detail.turnCount).toBe(0);
+  expect(detail.openingTurnError).toBeNull();
+});
