@@ -8,6 +8,10 @@ Interactive fiction played turn by turn with a local AI storyteller, inside worl
 One player's run through a world, as one character, made of turns.
 _Avoid_: Game, save, adventure, run
 
+**Player character**:
+The character the player chose to play a playthrough as, whom the narration calls "you".
+_Avoid_: Hero, protagonist, avatar
+
 **Turn**:
 One exchange in a playthrough: the player's action and the story the storyteller writes in response.
 _Avoid_: Message, step, round
@@ -49,6 +53,14 @@ _Avoid_: Story, description, intro
 **Description**:
 The player-facing blurb that introduces a world in the Library, which the storyteller never sees.
 _Avoid_: Summary, background
+
+**Character**:
+A person a world offers for the player to choose to play as, each a different way into the same story.
+_Avoid_: Hero, protagonist, avatar, playable character
+
+**NPC**:
+A person in a world whom the storyteller plays and the player meets, never one the player can play as.
+_Avoid_: Non-player character, side character, Character
 
 **First action**:
 The action the world sends on the player's behalf to write the opening turn.
