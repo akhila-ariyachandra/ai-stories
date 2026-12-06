@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Pressing a suggested action fills the action box with it, replacing typed text, and doesn't take a turn.
-- [ ] After pressing a suggested action, the action box has focus with the cursor at the end.
-- [ ] Pressing Act or Enter then takes the turn with that action, and any storyteller direction is kept.
-- [ ] Play screen tests cover the above, and existing tests that expected a suggested action to take a turn are updated.
+- [x] Pressing a suggested action fills the action box with it, replacing typed text, and doesn't take a turn.
+- [x] After pressing a suggested action, the action box has focus with the cursor at the end.
+- [x] Pressing Act or Enter then takes the turn with that action, and any storyteller direction is kept.
+- [x] Play screen tests cover the above, and existing tests that expected a suggested action to take a turn are updated.
