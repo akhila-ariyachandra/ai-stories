@@ -1,0 +1,1 @@
+ALTER TABLE `games` ADD `start_scripted_text` text DEFAULT '' NOT NULL;

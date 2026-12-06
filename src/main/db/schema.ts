@@ -35,6 +35,8 @@ export const games = sqliteTable(
     initialState: text("initial_state", { mode: "json" })
       .$type<GameState>()
       .notNull(),
+    /** Scripted text from start-of-playthrough triggers, shown at the top of turn 1 */
+    startScriptedText: text("start_scripted_text").notNull().default(""),
     /** The turn being read, or null to follow the current turn */
     viewedTurn: integer("viewed_turn"),
     ...timestamps,

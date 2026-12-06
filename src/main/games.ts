@@ -63,6 +63,17 @@ const stateAfterTurn = (
   return state;
 };
 
+const joinScriptedText = (parts: string[]): string =>
+  parts.filter(Boolean).join("\n\n");
+
+/** Scripted text from the playthrough's start-of-playthrough triggers */
+const startScriptedText = (gameId: string): string =>
+  getDb()
+    .select({ text: games.startScriptedText })
+    .from(games)
+    .where(eq(games.id, gameId))
+    .get()?.text ?? "";
+
 const toTurn = (row: TurnRow): TurnRecord => ({
   id: row.id,
   gameId: row.gameId,
@@ -174,7 +185,7 @@ export const startGame = (input: StartGameInput): GameDetail => {
     status: "active",
   };
 
-  const { state } = runTriggers(initial, {
+  const { state, scriptedText } = runTriggers(initial, {
     turnNumber: 0,
     aiEvents: new Set(),
     isStartOfGame: true,
@@ -191,6 +202,7 @@ export const startGame = (input: StartGameInput): GameDetail => {
       playerName: state.player.name,
       status: state.status,
       initialState: state,
+      startScriptedText: joinScriptedText(scriptedText),
     })
     .run();
 
@@ -265,7 +277,7 @@ export const takeTurn = async (
       (turn) => turn.turnNumber > startState.summarizedThrough,
     );
 
-    const { state, turn } = await playTurn({
+    const { state, turn: played } = await playTurn({
       state: startState,
       recentTurns: unsummarized,
       turnNumber,
@@ -276,6 +288,18 @@ export const takeTurn = async (
         onProgress({ gameId: input.gameId, ...progress });
       },
     });
+
+    // Start-of-playthrough trigger text opens every version of turn 1
+    const turn =
+      turnNumber === 1
+        ? {
+            ...played,
+            scriptedText: joinScriptedText([
+              startScriptedText(input.gameId),
+              played.scriptedText,
+            ]),
+          }
+        : played;
 
     // Fold older turns into the summary once enough have piled up
     const pending = [

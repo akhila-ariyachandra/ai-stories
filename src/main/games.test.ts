@@ -1,18 +1,21 @@
 import type { GameStatus } from "@shared/game";
+import { emptyWorld } from "@shared/world";
 import { eq } from "drizzle-orm";
 import { resolve } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 import { getDb, openDatabase, setDb } from "./db";
 import { games, turns } from "./db/schema";
-import { makeState } from "./engine/test-state";
+import { makeItem, makeState, makeTrigger } from "./engine/test-state";
 import { playTurn } from "./engine/turn";
 import {
   getGame,
   listGames,
   loadFromTurn,
   setViewedTurn,
+  startGame,
   takeTurn,
 } from "./games";
+import { createWorld } from "./worlds";
 
 // The model-calling step, stubbed so turns can be taken without a model
 vi.mock("./engine/turn", () => ({
@@ -302,4 +305,88 @@ test("taking a turn clears the viewed turn, so the new current turn comes into v
   expect(detail.turnCount).toBe(4);
   expect(detail.viewedTurn).toBeNull();
   expect(getGame(id).viewedTurn).toBeNull();
+});
+
+/** Starts a playthrough of a world whose start-of-playthrough trigger adds 1 gold and says the storm breaks */
+const startStormPlaythrough = () => {
+  const base = emptyWorld();
+  const world = createWorld({
+    ...base,
+    firstAction: "Look out to sea, <<player_name>>.",
+    trackedItems: [
+      makeItem({ id: "gold", varName: "gold", initialValue: "0" }),
+    ],
+    triggers: [
+      makeTrigger({
+        id: "storm",
+        triggerOnStartOfGame: true,
+        effects: {
+          scriptedText: "The storm breaks over <<player_name>>.",
+          setTrackedItems: [{ itemId: "gold", action: "add", value: "1" }],
+        },
+      }),
+    ],
+  });
+  const character = base.characters[0];
+
+  return startGame({
+    worldId: world.id,
+    characterId: character?.id ?? "",
+    name: "Ada",
+    description: "",
+  });
+};
+
+test("start-of-playthrough trigger text opens turn 1, before turn 1's own scripted text", async () => {
+  const { id } = startStormPlaythrough();
+
+  vi.mocked(playTurn).mockImplementationOnce(({ state, turnNumber, action }) =>
+    Promise.resolve({
+      state,
+      turn: {
+        turnNumber,
+        playerAction: action,
+        guidance: "",
+        evaluation: "",
+        whereWhen: "",
+        outcome: "The sea churns",
+        secretInfo: "",
+        scriptedText: "A gull cries.",
+        options: [],
+        trackedChanges: [],
+        firedTriggers: [],
+      },
+    }),
+  );
+
+  const detail = await takeTurn(
+    { gameId: id, action: "Look", guidance: "" },
+    () => undefined,
+  );
+
+  expect(detail.turns[0]?.scriptedText).toBe(
+    "The storm breaks over Ada.\n\nA gull cries.",
+  );
+});
+
+test("regenerating turn 1 shows the start-of-playthrough trigger text again, without firing the trigger twice", async () => {
+  const { id } = startStormPlaythrough();
+
+  await takeTurn({ gameId: id, action: "Look", guidance: "" }, () => undefined);
+  const second = await takeTurn(
+    { gameId: id, action: "Wait", guidance: "" },
+    () => undefined,
+  );
+
+  expect(second.turns[1]?.scriptedText).toBe("");
+
+  const regenerated = await takeTurn(
+    { gameId: id, action: "Look", guidance: "", loadFromTurn: 0 },
+    () => undefined,
+  );
+
+  expect(regenerated.turns.map((turn) => turn.scriptedText)).toEqual([
+    "The storm breaks over Ada.",
+  ]);
+  expect(regenerated.state.tracked.gold).toBe("1");
 });
