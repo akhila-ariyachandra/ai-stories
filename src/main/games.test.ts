@@ -87,6 +87,21 @@ test("an existing playthrough reads back with no viewed turn", () => {
   expect(getGame(id).viewedTurn).toBeNull();
 });
 
+test("the playthrough detail includes each turn's state snapshot", () => {
+  const id = seedPlaythrough(["active", "active", "victory"]);
+
+  expect(
+    getGame(id).turns.map((turn) => [
+      turn.stateAfter.summary,
+      turn.stateAfter.status,
+    ]),
+  ).toEqual([
+    ["after 1", "active"],
+    ["after 2", "active"],
+    ["after 3", "victory"],
+  ]);
+});
+
 test("load from turn deletes exactly the later turns and makes that turn current", () => {
   const id = seedPlaythrough(["active", "active", "active", "active"]);
 

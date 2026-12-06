@@ -58,6 +58,8 @@ export type TurnRecord = {
   options: string[];
   trackedChanges: { name: string; from: string; to: string }[];
   firedTriggers: string[];
+  /** The playthrough as it stood after this turn */
+  stateAfter: GameState;
   createdAt: number;
 };
 

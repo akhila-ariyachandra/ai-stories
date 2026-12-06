@@ -1,6 +1,6 @@
 import type { GameDetail, GameState, TurnProgress } from "@shared/game";
 import { emptyTrackedItem, emptyWorld } from "@shared/world";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { expect, test, vi } from "vitest";
 import { mockApi, renderWithApp } from "../test/render";
@@ -26,6 +26,9 @@ const state: GameState = {
   secretNotes: [],
   status: "active",
 };
+
+/** Turn 3's snapshot, after a fall on the cliff */
+const cliffState: GameState = { ...state, tracked: { hp: "6" } };
 
 const game: GameDetail = {
   id: "game-1",
@@ -53,6 +56,7 @@ const game: GameDetail = {
       options: ["Stand up", "Go back to sleep", "Call for help"],
       trackedChanges: [],
       firedTriggers: [],
+      stateAfter: { ...state, tracked: { hp: "12" } },
       createdAt: 0,
     },
     {
@@ -69,6 +73,7 @@ const game: GameDetail = {
       options: ["Swim out to sea", "Climb the cliff", "Wait for a ship"],
       trackedChanges: [],
       firedTriggers: [],
+      stateAfter: state,
       createdAt: 0,
     },
   ],
@@ -85,6 +90,7 @@ const firstTurnOnly: GameDetail = {
 const threeTurns: GameDetail = {
   ...game,
   turnCount: 3,
+  state: cliffState,
   turns: [
     ...game.turns,
     {
@@ -101,6 +107,7 @@ const threeTurns: GameDetail = {
       options: ["Shout", "Jump", "Climb down"],
       trackedChanges: [],
       firedTriggers: [],
+      stateAfter: cliffState,
       createdAt: 0,
     },
   ],
@@ -220,6 +227,41 @@ test("actions show only on the current turn, and earlier turns say where the sto
   expect(screen.getByText("Gull")).toBeTruthy();
   expect(screen.getByText("SUCCESS")).toBeTruthy();
   expect(control("Storyteller direction")).toBeUndefined();
+});
+
+test("the sidebar shows the playthrough as of the viewed turn, editable only on the current turn", async () => {
+  mockApi();
+  renderWithApp(<PlayView game={threeTurns} />);
+
+  const sheet = () =>
+    screen.getByRole("complementary", { name: "Character sheet" });
+  const health = () => screen.queryByRole("textbox", { name: "Health" });
+
+  expect(within(sheet()).getByText("6")).toBeTruthy();
+
+  await pressed("Previous turn");
+  await screen.findByText("Turn 2 of 3");
+  expect(within(sheet()).getByText("10")).toBeTruthy();
+
+  await pressed("Previous turn");
+  await screen.findByText("Turn 1 of 3");
+  expect(within(sheet()).getByText("12")).toBeTruthy();
+
+  const storyteller = await agent.act({
+    steps: [{ ref: "Storyteller mode", action: "setChecked", args: [true] }],
+  });
+
+  expect(storyteller.ok, storyteller.error?.message).toBe(true);
+  expect(within(sheet()).getByText("12")).toBeTruthy();
+  expect(health()).toBeNull();
+  expect(control("Health")).toBeUndefined();
+
+  await pressed("Current turn");
+  await screen.findByText("Turn 3 of 3");
+  await waitFor(() => {
+    expect((health() as HTMLInputElement | null)?.value).toBe("6");
+  });
+  expect(control("Health")?.disabled).toBeFalsy();
 });
 
 test("an ended playthrough can be browsed, and shows its ending on the current turn", async () => {

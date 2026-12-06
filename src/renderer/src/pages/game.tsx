@@ -1,4 +1,9 @@
-import type { GameDetail, TurnProgress, TurnRecord } from "@shared/game";
+import type {
+  GameDetail,
+  GameState,
+  TurnProgress,
+  TurnRecord,
+} from "@shared/game";
 import { SKILL_LEVELS } from "@shared/world";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@ui-sdk/react/button";
@@ -133,13 +138,18 @@ const TrackedValueEditor = ({
 };
 
 const Sidebar = ({
-  game,
+  gameId,
+  state,
   storyteller,
+  editable,
 }: {
-  game: GameDetail;
+  gameId: string;
+  /** The playthrough as it stood after the viewed turn */
+  state: GameState;
   storyteller: boolean;
+  /** Tracked values can only be edited on the current turn */
+  editable: boolean;
 }) => {
-  const { state } = game;
   const tracked = state.world.trackedItems.filter(
     (item) =>
       storyteller ||
@@ -186,10 +196,10 @@ const Sidebar = ({
             Tracked
           </h3>
           {tracked.map((item) =>
-            storyteller ? (
+            storyteller && editable ? (
               <TrackedValueEditor
                 key={`${item.id}:${state.tracked[item.id] ?? ""}`}
-                gameId={game.id}
+                gameId={gameId}
                 itemId={item.id}
                 name={
                   item.visibility === "everyone"
@@ -200,7 +210,11 @@ const Sidebar = ({
               />
             ) : (
               <div key={item.id} className="flex flex-col gap-0.5">
-                <span className="text-stone-400">{item.name}</span>
+                <span className="text-stone-400">
+                  {storyteller && item.visibility !== "everyone"
+                    ? `${item.name} (${item.visibility})`
+                    : item.name}
+                </span>
                 <span className="whitespace-pre-wrap text-stone-100">
                   {state.tracked[item.id]}
                 </span>
@@ -597,7 +611,12 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
           </div>
         ) : null}
       </div>
-      <Sidebar game={game} storyteller={storyteller} />
+      <Sidebar
+        gameId={game.id}
+        state={record?.stateAfter ?? game.state}
+        storyteller={storyteller}
+        editable={onCurrent}
+      />
     </div>
   );
 };
