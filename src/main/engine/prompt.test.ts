@@ -253,21 +253,21 @@ describe("buildTurnPrompt", () => {
 });
 
 describe("buildSystemPrompt", () => {
-  it("asks for as many paragraphs as the scene needs, from 3 up to 10, on the opening turn", () => {
+  it("asks for as many paragraphs as the scene needs, from 4 up to 10, on the opening turn", () => {
     const prompt = buildSystemPrompt(makeState(), 1, [], {});
 
     expect(prompt).toContain(
-      "Write as many paragraphs as the scene needs, from 3 up to 10.",
+      "Write as many paragraphs as the scene needs, from 4 up to 10.",
     );
     expect(prompt).toContain("second person");
     expect(prompt).toContain("present tense");
   });
 
-  it("asks for as many paragraphs as the scene needs, from 2 up to 10, on later turns", () => {
+  it("asks for as many paragraphs as the scene needs, from 3 up to 10, on later turns", () => {
     const prompt = buildSystemPrompt(makeState(), 5, [], {});
 
     expect(prompt).toContain(
-      "Write as many paragraphs as the scene needs, from 2 up to 10.",
+      "Write as many paragraphs as the scene needs, from 3 up to 10.",
     );
   });
 
@@ -307,6 +307,38 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toContain("only when someone says it aloud");
   });
 
+  it.each([
+    {
+      rule: "carries out the player's action",
+      phrase: /always carry out the player's action/i,
+    },
+    {
+      rule: "has other characters finish their side of a conversation",
+      phrase:
+        /finish their side of a conversation: a full answer, a reaction and a follow-up/,
+    },
+    {
+      rule: "ends the turn on the player's move",
+      phrase: /clearly the player's move/,
+    },
+    {
+      rule: "never writes the player character's reply",
+      phrase: /never write the player character's words or reply/i,
+    },
+    {
+      rule: "puts all speech in double quotes",
+      phrase: /all speech in double quotes, opened and closed/i,
+    },
+  ])("Narration rules: $rule", ({ phrase }) => {
+    for (const turnNumber of [1, 5]) {
+      const prompt = buildSystemPrompt(makeState(), turnNumber, [], {});
+      const start = prompt.indexOf("## Narration");
+      const narration = prompt.slice(start, prompt.indexOf("\n## ", start));
+
+      expect(narration).toMatch(phrase);
+    }
+  });
+
   it("tells the storyteller only once not to act for the player character", () => {
     const prompt = buildSystemPrompt(makeState(), 2, [], {});
 
@@ -336,8 +368,8 @@ describe("buildTurnSchema", () => {
   };
 
   it.each([
-    { turn: "the opening turn", turnNumber: 1, minItems: 3 },
-    { turn: "later turns", turnNumber: 4, minItems: 2 },
+    { turn: "the opening turn", turnNumber: 1, minItems: 4 },
+    { turn: "later turns", turnNumber: 4, minItems: 3 },
   ])(
     "asks for a list of $minItems to 10 paragraphs on $turn",
     ({ turnNumber, minItems }) => {
@@ -380,8 +412,8 @@ describe("describeResponseFormat", () => {
   });
 
   it.each([
-    { turn: "the opening turn", turnNumber: 1, shape: "list of 3–10 strings" },
-    { turn: "later turns", turnNumber: 2, shape: "list of 2–10 strings" },
+    { turn: "the opening turn", turnNumber: 1, shape: "list of 4–10 strings" },
+    { turn: "later turns", turnNumber: 2, shape: "list of 3–10 strings" },
   ])(
     "tells the model the narration is a $shape on $turn",
     ({ turnNumber, shape }) => {

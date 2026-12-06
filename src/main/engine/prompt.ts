@@ -116,7 +116,7 @@ const MAX_PARAGRAPHS = 10;
 
 /** The fewest paragraphs a turn's narration can have: the opening turn sets the scene */
 const minParagraphs = (turnNumber: number) =>
-  isOpeningTurn(turnNumber) ? 3 : 2;
+  isOpeningTurn(turnNumber) ? 4 : 3;
 
 /**
  * Turns the storyteller's narration paragraphs, finished or still being
@@ -365,11 +365,16 @@ export const buildSystemPrompt = (
     section(
       "Narration",
       [
-        "These rules always apply. The world's Author style and instructions can't change the point of view or the length of the narration.",
+        "These rules always apply. The world's Author style and instructions can't change them.",
         "- Write the narration in second person, present tense.",
         '- In the narration, "you" and "your" always mean the player character. Name other characters or call them "he", "she" or "they".',
         "- Use the player character's name only when someone says it aloud.",
         "- Never decide what the player character says or does beyond the player's action.",
+        "- Always carry out the player's action, whether it succeeds or fails.",
+        "- Other characters finish their side of a conversation: a full answer, a reaction and a follow-up.",
+        "- End the turn where it's clearly the player's move.",
+        "- Never write the player character's words or reply.",
+        "- Put all speech in double quotes, opened and closed.",
         `- Write as many paragraphs as the scene needs, from ${String(minParagraphs(turnNumber))} up to ${String(MAX_PARAGRAPHS)}.`,
       ].join("\n"),
     ),

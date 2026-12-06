@@ -16,8 +16,8 @@ Everything the Narration rules already say stays. They stay ahead of the world's
 
 **Status:** ready-for-agent
 
-- [ ] The Narration rules include the action, full-exchange, end-on-the-player's-move, no-player-reply and double-quote rules
-- [ ] The opening turn asks for 4–10 paragraphs, and later turns ask for 3–10
-- [ ] The narration's reply format has a minimum of 4 on the opening turn and 3 on later turns
-- [ ] Prompt tests cover the new rules and ranges through the public builders
-- [ ] Quality checks and the test suite pass
+- [x] The Narration rules include the action, full-exchange, end-on-the-player's-move, no-player-reply and double-quote rules
+- [x] The opening turn asks for 4–10 paragraphs, and later turns ask for 3–10
+- [x] The narration's reply format has a minimum of 4 on the opening turn and 3 on later turns
+- [x] Prompt tests cover the new rules and ranges through the public builders
+- [x] Quality checks and the test suite pass
