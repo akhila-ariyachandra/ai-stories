@@ -73,19 +73,17 @@ const STOCK_PROMPTS = [
   "how do you respond",
 ];
 
-const bareWords = (line: string) =>
+const promptKey = (line: string) =>
   normalize(line)
     .replaceAll(/[*_]/gu, "")
     .replace(/[\s?.…]+$/u, "");
 
-const isStockPrompt = (line: string) => STOCK_PROMPTS.includes(bareWords(line));
+const isStockPrompt = (line: string) => STOCK_PROMPTS.includes(promptKey(line));
 
 const mightBeStockPrompt = (line: string) => {
-  const words = bareWords(line);
+  const key = promptKey(line);
 
-  return (
-    words !== "" && STOCK_PROMPTS.some((prompt) => prompt.startsWith(words))
-  );
+  return key !== "" && STOCK_PROMPTS.some((prompt) => prompt.startsWith(key));
 };
 
 export const splitNarration = (
@@ -118,7 +116,7 @@ export const splitNarration = (
 
   const paragraphs = storyLines.filter(Boolean);
 
-  if (isStockPrompt(paragraphs.at(-1) ?? "")) {
+  while (isStockPrompt(paragraphs.at(-1) ?? "")) {
     paragraphs.pop();
   }
 

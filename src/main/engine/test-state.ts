@@ -1,4 +1,4 @@
-import type { GameState } from "@shared/game";
+import type { GameState, TurnRecord } from "@shared/game";
 import {
   emptyTrackedItem,
   emptyTrigger,
@@ -25,6 +25,25 @@ export const makeState = (overrides: Partial<GameState> = {}): GameState => ({
   pendingGuidance: [],
   secretNotes: [],
   status: "active",
+  ...overrides,
+});
+
+export const makeTurn = (overrides: Partial<TurnRecord> = {}): TurnRecord => ({
+  id: "t1",
+  gameId: "g1",
+  turnNumber: 1,
+  playerAction: "Light the lamp.",
+  guidance: "",
+  evaluation: "",
+  whereWhen: "",
+  outcome: "You strike a match.",
+  secretInfo: "",
+  scriptedText: "",
+  options: [],
+  trackedChanges: [],
+  firedTriggers: [],
+  stateAfter: makeState(),
+  createdAt: 0,
   ...overrides,
 });
 

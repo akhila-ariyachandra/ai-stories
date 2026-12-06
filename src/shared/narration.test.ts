@@ -194,11 +194,17 @@ describe("splitNarration", () => {
       "What will you do next?",
       "What's your next move?",
       "How do you respond?",
-    ])("drops %j at the end, keeping it nowhere", (prompt) => {
+    ])("drops %j at the end", (prompt) => {
       expect(splitNarration(`You wake.\n\n${prompt}`)).toEqual({
         narration: "You wake.",
         secretNotes: "",
       });
+    });
+
+    it("drops every stock prompt in a row at the end", () => {
+      expect(
+        story("You wake.\n\nWhat do you do?\n\n**What will you do next?**"),
+      ).toBe("You wake.");
     });
 
     it.each([

@@ -1,4 +1,3 @@
-import type { TurnRecord } from "@shared/game";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -14,7 +13,7 @@ import {
   updateKeywordBlocks,
   watchableEventTriggers,
 } from "./prompt";
-import { makeItem, makeState, makeTrigger } from "./test-state";
+import { makeItem, makeState, makeTrigger, makeTurn } from "./test-state";
 
 describe("splitList", () => {
   it("trims entries and drops blanks", () => {
@@ -195,25 +194,12 @@ describe("buildTurnPrompt", () => {
   });
 
   it("labels each recent turn's narration as Narration", () => {
-    const state = makeState();
-    const turn: TurnRecord = {
-      id: "t1",
-      gameId: "g1",
-      turnNumber: 1,
-      playerAction: "Light the lamp.",
-      guidance: "",
-      evaluation: "",
-      whereWhen: "",
-      outcome: "You strike a match.",
-      secretInfo: "",
-      scriptedText: "",
-      options: [],
-      trackedChanges: [],
-      firedTriggers: [],
-      stateAfter: state,
-      createdAt: 0,
-    };
-    const prompt = buildTurnPrompt(state, [turn], "Look around.", []);
+    const prompt = buildTurnPrompt(
+      makeState(),
+      [makeTurn({ outcome: "You strike a match." })],
+      "Look around.",
+      [],
+    );
 
     expect(prompt).toContain("Narration: You strike a match.");
     expect(prompt).not.toContain("Story: ");
@@ -221,27 +207,14 @@ describe("buildTurnPrompt", () => {
 
   it("heads recent turns Earlier and Just before, oldest first, with no turn numbers", () => {
     const state = makeState();
-    const turn = (
-      turnNumber: number,
-      outcome: string,
-      whereWhen: string,
-    ): TurnRecord => ({
-      id: `t${String(turnNumber)}`,
-      gameId: "g1",
-      turnNumber,
-      playerAction: "Wait.",
-      guidance: "",
-      evaluation: "",
-      whereWhen,
-      outcome,
-      secretInfo: "",
-      scriptedText: "",
-      options: [],
-      trackedChanges: [],
-      firedTriggers: [],
-      stateAfter: state,
-      createdAt: 0,
-    });
+    const turn = (turnNumber: number, outcome: string, whereWhen: string) =>
+      makeTurn({
+        id: `t${String(turnNumber)}`,
+        turnNumber,
+        playerAction: "Wait.",
+        whereWhen,
+        outcome,
+      });
     const prompt = buildTurnPrompt(
       state,
       [
