@@ -14,7 +14,7 @@ Everything the Narration rules already say stays. They stay ahead of the world's
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The Narration rules include the action, full-exchange, end-on-the-player's-move, no-player-reply and double-quote rules
 - [x] The opening turn asks for 4–10 paragraphs, and later turns ask for 3–10

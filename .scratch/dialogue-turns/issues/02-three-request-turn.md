@@ -10,7 +10,7 @@ The narration streams in paragraph by paragraph and is saved as now, with paragr
 
 **Blocked by:** 01 (Narration rules for full exchanges)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The prompt module builds a judge schema (evaluation and where/when only) and a wrap-up schema with today's world-dependent rules and no narration
 - [x] A helper turns plain text into narration. It splits at line breaks, trims each paragraph, drops empty ones, removes a leading "Narration:" label and joins with blank lines. Streaming progress and the saved turn both use it

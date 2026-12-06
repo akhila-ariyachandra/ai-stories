@@ -1,6 +1,6 @@
 # Dialogue turns: full exchanges, narration in plain text
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 

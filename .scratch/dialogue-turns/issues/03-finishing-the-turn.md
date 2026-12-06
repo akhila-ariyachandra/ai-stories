@@ -6,7 +6,7 @@ This ticket also includes the hand check against LM Studio for the whole spec.
 
 **Blocked by:** 02 (Three-request turn with plain-text narration)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The progress type has a field for the finishing phase, and the turn engine sets it when the wrap-up request starts
 - [x] The play screen shows "Finishing the turn…" during that phase and drops it when the turn is saved
