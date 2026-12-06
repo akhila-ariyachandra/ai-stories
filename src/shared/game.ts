@@ -141,4 +141,6 @@ export type TurnProgress = {
   evaluation?: string;
   whereWhen?: string;
   outcome?: string;
+  /** The narration is done, and the turn is being wrapped up */
+  finishing?: boolean;
 };

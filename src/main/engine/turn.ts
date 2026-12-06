@@ -116,6 +116,8 @@ export const playTurn = async ({
   const narration = narrationFromText(text);
 
   // 3. Wrap up the turn from the narration just written
+  onProgress({ ...judgement, outcome: narration, finishing: true });
+
   const wrapUpSchema = buildWrapUpSchema(state, eventTriggers);
   const { output } = await generateText({
     ...shared,

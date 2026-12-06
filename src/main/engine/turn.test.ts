@@ -213,10 +213,29 @@ describe("playTurn", () => {
         'You lean on the bar and ask Marta about your brother.\n\n"Well," she says, wiping a glass, "he left at dawn."',
       ]),
     );
-    expect(progress.at(-1)).toEqual({
+    expect(progress.at(-2)).toEqual({
       ...judgement,
       outcome: expectedNarration,
     });
+  });
+
+  it("reports the finishing phase after the narration, once the wrap-up request starts", async () => {
+    const progress: Omit<TurnProgress, "gameId">[] = [];
+    const requestsSoFar: number[] = [];
+
+    await takeTurn({
+      onProgress: (update) => {
+        progress.push(update);
+        requestsSoFar.push(storyteller.requests.length);
+      },
+    });
+
+    expect(progress.filter((update) => update.finishing)).toEqual([
+      { ...judgement, outcome: expectedNarration, finishing: true },
+    ]);
+    expect(progress.at(-1)?.finishing).toBe(true);
+    // Reported before the wrap-up request is answered
+    expect(requestsSoFar.at(-1)).toBe(2);
   });
 
   it("returns the turn with its narration, suggested actions and secret notes", async () => {

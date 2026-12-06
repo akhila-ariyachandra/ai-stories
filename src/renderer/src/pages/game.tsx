@@ -585,6 +585,12 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
                       : "The storyteller is thinking…"}
                   </p>
                 )}
+                {/* Where the suggested actions will appear */}
+                {shownProgress?.finishing ? (
+                  <p className="flex items-center gap-2 text-stone-400">
+                    <Spinner /> Finishing the turn…
+                  </p>
+                ) : null}
               </article>
             ) : null}
             {onCurrent && ended ? (
