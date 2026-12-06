@@ -10,7 +10,7 @@ All of this comes from the shared narration helper, which the turn engine and pl
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] A final stock prompt is dropped from the narration, ignoring case, a trailing ellipsis and bold markers. It isn't added to Secret notes
 - [x] A question in quotes at the end, and a stock prompt in the middle, are kept

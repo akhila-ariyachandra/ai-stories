@@ -16,7 +16,7 @@ See the spec: `.scratch/no-turn-talk/spec.md`.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Recent turns in the storyteller's prompt carry no turn numbers. They're headed `Earlier`, or `Just before` for the most recent, with where and when when present, oldest first
 - [x] The summary request's transcript has no turn numbers, and its instruction says not to mention turns or turn numbers

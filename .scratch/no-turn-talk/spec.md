@@ -1,6 +1,6 @@
 # No turn numbers or closing prompts in the story
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 
