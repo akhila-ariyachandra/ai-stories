@@ -2,11 +2,12 @@ import type { GameDetail, GameState, TurnProgress } from "@shared/game";
 import { emptyTrackedItem, emptyWorld } from "@shared/world";
 import { screen, waitFor, within } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { mockApi, renderWithApp } from "../test/render";
 import { GamePage, PlayView } from "./game";
 
-const agent = createAgent();
+let approve = false;
+const agent = createAgent({ allow: (step) => !step.confirm || approve });
 
 const state: GameState = {
   world: {
@@ -112,6 +113,10 @@ const threeTurns: GameDetail = {
     },
   ],
 };
+
+beforeEach(() => {
+  approve = false;
+});
 
 const control = (label: string) =>
   agent.snapshot().find((entry) => entry.label === label && !entry.offPage);
@@ -332,12 +337,125 @@ test("an agent can go to a turn by number, and turns outside the story are refus
   }
 });
 
-test("an agent can act, follow a suggestion, direct the story, regenerate and undo", async () => {
-  const turn = vi.fn(() => Promise.resolve(game));
+const loadFrom = async (title: string) => {
+  const opened = await agent.act({
+    steps: [{ ref: "Load from this turn", action: "press" }],
+  });
+
+  expect(opened.ok, opened.error?.message).toBe(true);
+  await screen.findByRole("alertdialog", { name: title });
+
+  return agent.act({
+    steps: [
+      {
+        ref: title,
+        action: "press",
+        args: [title.replace(/\?$/, "")],
+      },
+    ],
+  });
+};
+
+test("an agent can load from an earlier turn only with the person's approval", async () => {
+  const loadFromTurn = vi.fn(() => Promise.resolve(firstTurnOnly));
+  const get = vi.fn(() => Promise.resolve(threeTurns));
+
+  mockApi({ games: { get, loadFromTurn } });
+  renderWithApp(<GamePage gameId="game-1" />);
+
+  await screen.findByText("Turn 3 of 3");
+  expect(control("Load from this turn")).toBeUndefined();
+
+  await pressed("Previous turn");
+  await pressed("Previous turn");
+  await screen.findByText("Turn 1 of 3");
+
+  const refused = await loadFrom("Load from turn 1?");
+
+  expect(refused.ok).toBe(false);
+  expect(refused.error?.message).toContain("The person said no");
+  expect(
+    screen.getByText(
+      "2 later turns will be permanently deleted, and turn 1 becomes the current turn.",
+    ),
+  ).toBeTruthy();
+
+  const cancelled = await agent.act({
+    steps: [{ ref: "Load from turn 1?", action: "press", args: ["Cancel"] }],
+  });
+
+  expect(cancelled.ok, cancelled.error?.message).toBe(true);
+  await waitFor(() => {
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+  expect(loadFromTurn).not.toHaveBeenCalled();
+  expect(screen.getByText("Turn 1 of 3")).toBeTruthy();
+
+  approve = true;
+
+  const loaded = await loadFrom("Load from turn 1?");
+
+  expect(loaded.ok, loaded.error?.message).toBe(true);
+  await waitFor(() => {
+    expect(loadFromTurn).toHaveBeenCalledExactlyOnceWith("game-1", 1);
+  });
+  await screen.findByText("Turn 1 of 1");
+  expect(control("Stand up")).toBeTruthy();
+  expect(control("Your action")).toBeTruthy();
+  expect(control("Load from this turn")).toBeUndefined();
+  expect(screen.queryByText(/You're reading turn/)).toBeNull();
+});
+
+test("loading from an earlier turn of an ended playthrough reopens it", async () => {
   const loadFromTurn = vi.fn(() => Promise.resolve(game));
+  const get = vi.fn(() =>
+    Promise.resolve({
+      ...threeTurns,
+      status: "victory" as const,
+      state: { ...state, status: "victory" as const },
+    }),
+  );
+
+  approve = true;
+  mockApi({ games: { get, loadFromTurn } });
+  renderWithApp(<GamePage gameId="game-1" />);
+
+  await screen.findByText(/The story has ended/);
+  expect(control("Your action")).toBeUndefined();
+
+  await pressed("Previous turn");
+  await screen.findByText("Turn 2 of 3");
+
+  const loaded = await loadFrom("Load from turn 2?");
+
+  expect(loaded.ok, loaded.error?.message).toBe(true);
+  expect(loadFromTurn).toHaveBeenCalledExactlyOnceWith("game-1", 2);
+  await screen.findByText("Turn 2 of 2");
+  expect(screen.queryByText(/The story has ended/)).toBeNull();
+  expect(control("Swim out to sea")).toBeTruthy();
+  expect(control("Your action")).toBeTruthy();
+});
+
+test("the confirmation counts a single deleted turn", async () => {
+  mockApi();
+  renderWithApp(<PlayView game={threeTurns} />);
+
+  await pressed("Previous turn");
+  await screen.findByText("Turn 2 of 3");
+  await pressed("Load from this turn");
+  await screen.findByRole("alertdialog", { name: "Load from turn 2?" });
+  expect(
+    screen.getByText(
+      "1 later turn will be permanently deleted, and turn 2 becomes the current turn.",
+    ),
+  ).toBeTruthy();
+});
+
+test("an agent can act, follow a suggestion, direct the story and regenerate", async () => {
+  const turn = vi.fn(() => Promise.resolve(game));
   const setTracked = vi.fn(() => Promise.resolve(game));
 
-  mockApi({ games: { turn, loadFromTurn, setTracked } });
+  mockApi({ games: { turn, setTracked } });
   renderWithApp(<PlayView game={game} />);
 
   const components = agent
@@ -356,13 +474,13 @@ test("an agent can act, follow a suggestion, direct the story, regenerate and un
   for (const label of [
     "Storyteller mode",
     "Regenerate turn",
-    "Undo last turn",
     "Swim out to sea",
     "Your action",
     "Act",
   ]) {
     expect(labels, `${label} is missing from the snapshot`).toContain(label);
   }
+  expect(labels).not.toContain("Undo last turn");
 
   const typed = await agent.act({
     steps: [
@@ -437,27 +555,13 @@ test("an agent can act, follow a suggestion, direct the story, regenerate and un
       loadFromTurn: 1,
     });
   });
-
-  const undone = await agent.act({
-    steps: [{ ref: "Undo last turn", action: "press" }],
-  });
-
-  expect(undone.ok, undone.error?.message).toBe(true);
-  await waitFor(() => {
-    expect(loadFromTurn).toHaveBeenCalledWith("game-1", 1);
-  });
 });
 
-test("on turn 1, regenerating plays turn 1 again from the start and undo is unavailable", async () => {
+test("on turn 1, regenerating plays turn 1 again from the start", async () => {
   const turn = vi.fn(() => Promise.resolve(firstTurnOnly));
 
   mockApi({ games: { turn } });
   renderWithApp(<PlayView game={firstTurnOnly} />);
-
-  expect(
-    agent.snapshot().find((entry) => entry.label === "Undo last turn")
-      ?.disabled,
-  ).toBe(true);
 
   const retried = await agent.act({
     steps: [{ ref: "Regenerate turn", action: "press" }],
@@ -508,6 +612,7 @@ test("while regenerating, the new turn's page replaces the old one with navigati
   ]) {
     expect(control(label)?.disabled, `${label} is enabled`).toBe(true);
   }
+  expect(control("Load from this turn")).toBeUndefined();
 
   fail(new Error("The model is offline"));
 
