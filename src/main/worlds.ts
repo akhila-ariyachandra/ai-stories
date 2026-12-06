@@ -14,6 +14,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { z } from "zod";
 import { getDb } from "./db";
 import { worlds } from "./db/schema";
+import { describeResponseFormat } from "./engine/prompt";
 import { getStoryModel } from "./llm";
 import { getSettings } from "./settings";
 
@@ -91,18 +92,20 @@ export const removeWorld = (id: string): void => {
 };
 
 const generatedWorldSchema = z.object({
-  title: z.string(),
+  title: z.string().describe("The world's name"),
   description: z
     .string()
     .describe("One or two enticing sentences for the world card"),
   background: z
     .string()
     .describe(
-      "The storyteller's private setup for the opening situation, never shown to the player, written in second person, 2-4 paragraphs",
+      "The storyteller's private setup for the opening situation, never shown to the player, written in second person, 2-4 paragraphs. It fits any of the Characters, and must never name or describe one.",
     ),
   firstAction: z
     .string()
-    .describe("The player's first action, e.g. 'Look around.'"),
+    .describe(
+      "The player's first action, e.g. 'Look around.' It fits any of the Characters, and must never name or describe one.",
+    ),
   objective: z.string().describe("The player's overall goal"),
   authorStyle: z
     .string()
@@ -112,7 +115,7 @@ const generatedWorldSchema = z.object({
     .describe(
       "Detailed rules for the storyteller: setting, factions, mechanics, how to pace and challenge the player",
     ),
-  characters: z
+  playableCharacters: z
     .array(
       z.object({
         name: z.string(),
@@ -127,7 +130,11 @@ const generatedWorldSchema = z.object({
           .describe("3-5 skills relevant to this world, levels 0-5"),
       }),
     )
-    .describe("2-3 playable characters"),
+    .min(2)
+    .max(3)
+    .describe(
+      "The Characters: the people the player can choose to play as, each a different way into the same story. Never someone the player will meet.",
+    ),
   npcs: z
     .array(
       z.object({
@@ -139,7 +146,11 @@ const generatedWorldSchema = z.object({
         secret: z.string(),
       }),
     )
-    .describe("3-6 important non-player characters"),
+    .min(3)
+    .max(6)
+    .describe(
+      "The NPCs: the important people the player meets, played by the storyteller. Never one of the Characters.",
+    ),
   trackedItems: z
     .array(
       z.object({
@@ -156,15 +167,36 @@ const generatedWorldSchema = z.object({
     ),
 });
 
+const generatorInstructions = [
+  "You design worlds for an AI-driven interactive fiction game. Create a rich, coherent, playable setting with clear stakes from the user's idea.",
+  "",
+  "## Who's who",
+  "- Characters are the people the player chooses between to play as. Each is a different way into the same story.",
+  "- NPCs are the people the player meets. The storyteller plays them.",
+  "- No one is both a Character and an NPC.",
+  "- The Background and First action fit any of the Characters, and never name or describe one.",
+  "",
+  describeResponseFormat(generatedWorldSchema),
+].join("\n");
+
 export const generateWorld = async (prompt: string): Promise<WorldDetail> => {
   const { output } = await generateText({
     model: getStoryModel(getSettings()),
     output: Output.object({ schema: generatedWorldSchema }),
     temperature: 0.9,
-    instructions:
-      "You design worlds for an AI-driven interactive fiction game. Create a rich, coherent, playable setting with clear stakes from the user's idea.",
+    instructions: generatorInstructions,
     prompt,
   });
+
+  const nameKey = (name: string) => name.trim().toLowerCase();
+  const npcNames = new Set(output.npcs.map(({ name }) => nameKey(name)));
+  const playableCharacters = output.playableCharacters.filter(
+    ({ name }) => !npcNames.has(nameKey(name)),
+  );
+
+  if (playableCharacters.length === 0) {
+    throw new Error("The generated world had no Characters to play as");
+  }
 
   return createWorld({
     ...emptyWorld(),
@@ -175,7 +207,7 @@ export const generateWorld = async (prompt: string): Promise<WorldDetail> => {
     objective: output.objective,
     authorStyle: output.authorStyle,
     mainInstructions: output.mainInstructions,
-    characters: output.characters.map((character) => ({
+    characters: playableCharacters.map((character) => ({
       id: newId(),
       name: character.name,
       description: character.description,
