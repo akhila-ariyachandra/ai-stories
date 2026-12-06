@@ -6,8 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] The Narration rules include the no-mechanics rule, ahead of the world's Author style and instructions
-- [ ] The Suggested actions' description says they never name Skills as stats or mention levels or numbers
-- [ ] Skills are still listed for the storyteller with their level word and number
-- [ ] The prompt tests cover all three
-- [ ] Quality checks and the test suite pass
+- [x] The Narration rules include the no-mechanics rule, ahead of the world's Author style and instructions
+- [x] The Suggested actions' description says they never name Skills as stats or mention levels or numbers
+- [x] Skills are still listed for the storyteller with their level word and number
+- [x] The prompt tests cover all three
+- [x] Quality checks and the test suite pass

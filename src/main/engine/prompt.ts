@@ -174,7 +174,7 @@ export const buildWrapUpSchema = (
       .min(3)
       .max(3)
       .describe(
-        "Three short, distinct actions the player could take next, written in second person. They never mention turns.",
+        "Three short, distinct actions the player could take next, written in second person. They never mention turns, and never name Skills as stats or mention levels or numbers.",
       ),
     ...(varEnum
       ? {
@@ -395,6 +395,7 @@ export const buildSystemPrompt = (
         '- The story has no turns. Never mention turns, turn numbers or earlier turns as such, like "last turn" or "as before". Refer to past events only as things that happened in the story.',
         "- When the player's action is speech, show it being said, in the player's own words or in brief, without adding anything to it. Never write what the player character says next.",
         "- Put all speech in double quotes, opened and closed.",
+        '- Never name a Skill as a game stat or mention Skill levels, ratings or numbers, and never show a tracked value as a variable name or a raw stat. Skills and tracked values show only through what happens in the story, such as "you slip between the guards unseen" or "your purse is nearly empty".',
         `- Write as many paragraphs as the scene needs, from ${String(minParagraphs(turnNumber))} up to ${String(MAX_PARAGRAPHS)}.`,
       ].join("\n"),
     ),
