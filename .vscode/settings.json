@@ -1,0 +1,18 @@
+{
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.formatOnSave": true,
+  "cSpell.words": ["Cydonia", "Knip", "lorebook"],
+  "js/ts.tsdk.path": "node_modules\\typescript\\lib",
+  "js/ts.tsdk.promptToUseWorkspaceVersion": true,
+  "files.associations": {
+    "*.css": "tailwindcss"
+  },
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "explicit"
+  },
+  "tailwindCSS.classFunctions": ["cn"],
+  "eslint.lintTask.options": ". --max-warnings=0",
+  "editor.quickSuggestions": {
+    "strings": "on"
+  }
+}

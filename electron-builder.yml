@@ -1,0 +1,21 @@
+appId: dev.akhilaariyachandra.ai-stories
+productName: AI Stories
+directories:
+  buildResources: build
+  output: dist
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: drizzle
+    to: drizzle
+asarUnpack:
+  - node_modules/better-sqlite3/**
+# better-sqlite3 ships N-API prebuilds that work in Electron as-is
+npmRebuild: false
+win:
+  target: nsis
+mac:
+  target: dmg
+linux:
+  target: AppImage

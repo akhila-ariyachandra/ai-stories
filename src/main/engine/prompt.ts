@@ -1,0 +1,355 @@
+import type { GameState, TurnRecord } from "@shared/game";
+import { SKILL_LEVELS, type Trigger } from "@shared/world";
+import { z } from "zod";
+
+/** How many turns a keyword block stays active after its keyword appears */
+const KEYWORD_BLOCK_DURATION = 3;
+
+const escapeRegExp = (value: string) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Splits a comma-separated list, dropping blanks */
+export const splitList = (value: string): string[] =>
+  value
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+export const mentions = (text: string, words: string[]): boolean =>
+  words.some((word) =>
+    new RegExp(`\\b${escapeRegExp(word)}\\b`, "i").test(text),
+  );
+
+/**
+ * Replaces <<$varName>>, <<player_name>>, <<player_description>> and
+ * <<turn>> placeholders with their current values.
+ */
+export const substitute = (
+  text: string,
+  state: GameState,
+  turnNumber: number,
+): string => {
+  const byVar = new Map(
+    state.world.trackedItems.map((item) => [item.varName, item.id]),
+  );
+
+  return text.replace(/<<\s*(\$?[\w.]+)\s*>>/g, (match, name: string) => {
+    if (name.startsWith("$")) {
+      const id = byVar.get(name.slice(1));
+
+      return id === undefined ? match : (state.tracked[id] ?? "");
+    }
+
+    switch (name) {
+      case "player_name":
+        return state.player.name;
+      case "player_description":
+        return state.player.description;
+      case "turn":
+        return String(turnNumber);
+      default:
+        return match;
+    }
+  });
+};
+
+/**
+ * Activates keyword blocks whose keywords appear in the given text and ages
+ * out blocks that have been active for long enough.
+ */
+export const updateKeywordBlocks = (
+  state: GameState,
+  scanText: string,
+): Record<string, number> => {
+  const active: Record<string, number> = {};
+
+  for (const [id, remaining] of Object.entries(state.activeKeywordBlocks)) {
+    if (remaining > 1) {
+      active[id] = remaining - 1;
+    }
+  }
+
+  for (const block of state.world.keywordBlocks) {
+    if (mentions(scanText, splitList(block.keywords))) {
+      active[block.id] = KEYWORD_BLOCK_DURATION;
+    }
+  }
+
+  return active;
+};
+
+/** Event triggers the storyteller should watch for this turn */
+export const watchableEventTriggers = (
+  state: GameState,
+  turnNumber: number,
+): Trigger[] =>
+  state.world.triggers.filter((trigger) => {
+    const { conditions } = trigger;
+    const fired = state.firedTriggers[trigger.id] ?? 0;
+
+    return (
+      conditions.event.trim() !== "" &&
+      !trigger.triggerOnStartOfGame &&
+      (trigger.canTriggerMoreThanOnce || fired === 0) &&
+      turnNumber >= conditions.minTurn &&
+      (conditions.characterIds.length === 0 ||
+        conditions.characterIds.includes(state.player.characterId)) &&
+      conditions.prerequisites.every((id) => state.firedTriggers[id]) &&
+      !conditions.blockers.some((id) => state.firedTriggers[id])
+    );
+  });
+
+/** Tracked items the storyteller is allowed to update */
+export const aiUpdatableItems = (state: GameState) =>
+  state.world.trackedItems.filter(
+    (item) =>
+      item.autoUpdate &&
+      item.varName.trim() !== "" &&
+      (item.visibility === "everyone" || item.visibility === "ai"),
+  );
+
+const nonEmptyEnum = (values: string[]) => {
+  const [first, ...rest] = values;
+
+  return first === undefined ? null : z.enum([first, ...rest]);
+};
+
+/**
+ * Builds the JSON schema the storyteller must answer with. Field order
+ * matters: the model reasons in `evaluation` before writing the story.
+ */
+export type TurnOutput = {
+  evaluation: string;
+  whereWhen: string;
+  outcome: string;
+  secretInfo: string;
+  options: string[];
+  trackedUpdates?: { variable: string; value: string }[];
+  triggeredEvents?: string[];
+  victoryAchieved?: boolean;
+  defeatOccurred?: boolean;
+};
+
+export const buildTurnSchema = (
+  state: GameState,
+  eventTriggers: Trigger[],
+): z.ZodType<TurnOutput> => {
+  const varEnum = nonEmptyEnum(
+    aiUpdatableItems(state).map((item) => item.varName),
+  );
+  const eventEnum = nonEmptyEnum(
+    eventTriggers.map((_, index) => `E${String(index + 1)}`),
+  );
+  const { victory, defeat } = state.world;
+
+  // Optional fields are only included when relevant, so the inferred type is
+  // widened to TurnOutput
+  return z.object({
+    evaluation: z
+      .string()
+      .describe(
+        "Brief private reasoning about the player's action: is it possible, how do their skills and the situation affect it. End with exactly one word: SUCCESS, FAILURE or DENIED.",
+      ),
+    whereWhen: z
+      .string()
+      .describe(
+        "Short location and time after this turn, e.g. 'Rell docks, dusk'.",
+      ),
+    outcome: z
+      .string()
+      .describe(
+        "The story text describing what happens. Several paragraphs of vivid prose.",
+      ),
+    secretInfo: z
+      .string()
+      .describe(
+        "Hidden notes for yourself that the player must not see: NPC intentions, upcoming twists, facts to stay consistent with.",
+      ),
+    options: z
+      .array(z.string())
+      .min(3)
+      .max(3)
+      .describe(
+        "Three short, distinct actions the player could take next, written in second person.",
+      ),
+    ...(varEnum
+      ? {
+          trackedUpdates: z
+            .array(z.object({ variable: varEnum, value: z.string() }))
+            .describe(
+              "Tracked values that changed this turn. Omit unchanged values.",
+            ),
+        }
+      : {}),
+    ...(eventEnum
+      ? {
+          triggeredEvents: z
+            .array(eventEnum)
+            .describe(
+              "Codes of watched events that definitely happened this turn. Usually empty.",
+            ),
+        }
+      : {}),
+    ...(victory.enabled
+      ? {
+          victoryAchieved: z
+            .boolean()
+            .describe("Whether the victory condition is now met."),
+        }
+      : {}),
+    ...(defeat.enabled
+      ? {
+          defeatOccurred: z
+            .boolean()
+            .describe("Whether the defeat condition is now met."),
+        }
+      : {}),
+  }) as unknown as z.ZodType<TurnOutput>;
+};
+
+const section = (title: string, body: string) =>
+  body.trim() ? `## ${title}\n${body.trim()}\n` : "";
+
+export const buildSystemPrompt = (
+  state: GameState,
+  turnNumber: number,
+  eventTriggers: Trigger[],
+  activeKeywordBlocks: Record<string, number>,
+): string => {
+  const { world, player } = state;
+  const sub = (text: string) => substitute(text, state, turnNumber);
+
+  const skills = player.skills
+    .map(
+      (skill) =>
+        `- ${skill.name}: ${SKILL_LEVELS[skill.level] ?? "Unknown"} (${String(skill.level)}/5)`,
+    )
+    .join("\n");
+
+  const npcs = state.npcs
+    .map((npc) =>
+      npc.introduced
+        ? [
+            `### ${npc.name}`,
+            npc.summary,
+            npc.detail && `Details: ${npc.detail}`,
+            npc.appearance && `Appearance: ${npc.appearance}`,
+            npc.location && `Location: ${npc.location}`,
+            npc.secret && `Secret (never reveal directly): ${npc.secret}`,
+          ]
+            .filter(Boolean)
+            .join("\n")
+        : `### ${npc.name}\n${npc.summary}`,
+    )
+    .join("\n\n");
+
+  const keywordBlocks = world.keywordBlocks
+    .filter((block) => block.id in activeKeywordBlocks)
+    .map((block) => sub(block.content))
+    .join("\n\n");
+
+  const tracked = world.trackedItems
+    .filter(
+      (item) => item.visibility === "everyone" || item.visibility === "ai",
+    )
+    .map((item) => {
+      const lines = [
+        `### ${item.name} (variable: ${item.varName}, ${item.type})`,
+        item.description,
+        `Current value: ${state.tracked[item.id] ?? ""}`,
+      ];
+
+      if (item.autoUpdate && item.updateInstructions.trim()) {
+        lines.push(`How to update: ${sub(item.updateInstructions)}`);
+      }
+
+      if (!item.autoUpdate) {
+        lines.push("(Read-only: do not update this value.)");
+      }
+
+      return lines.filter(Boolean).join("\n");
+    })
+    .join("\n\n");
+
+  const events = eventTriggers
+    .map(
+      (trigger, index) =>
+        `- E${String(index + 1)}: ${trigger.conditions.event}`,
+    )
+    .join("\n");
+
+  const endConditions = [
+    world.victory.enabled &&
+      `Victory condition: ${sub(world.victory.condition)}`,
+    world.defeat.enabled && `Defeat condition: ${sub(world.defeat.condition)}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  return [
+    "You are the storyteller and game master of an interactive text adventure. The player describes what their character attempts, and you decide what actually happens, staying consistent with the world, the story so far and the character's abilities. Actions can fail. Never act or speak for the player character beyond what they stated. Keep the story moving and give non-player characters their own motives.",
+    "",
+    section("Author style", sub(world.authorStyle)),
+    section("Instructions", sub(world.mainInstructions)),
+    ...world.instructionBlocks.map((block) =>
+      section(block.title || "Additional instructions", sub(block.content)),
+    ),
+    section("Background", sub(world.background)),
+    section("Player objective", sub(world.objective)),
+    section(
+      "Player character",
+      [
+        `Name: ${player.name}`,
+        player.description,
+        skills && `Skills:\n${skills}`,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    ),
+    section("Other characters", npcs),
+    section("Relevant lore", keywordBlocks),
+    section("Tracked values", tracked),
+    section("Secret notes", state.secretNotes.join("\n")),
+    section(
+      "Watched events",
+      events &&
+        `Report an event code in triggeredEvents only if that situation clearly occurred in this turn's outcome:\n${events}`,
+    ),
+    section("Game end", endConditions),
+  ]
+    .filter(Boolean)
+    .join("\n");
+};
+
+export const buildTurnPrompt = (
+  state: GameState,
+  recentTurns: TurnRecord[],
+  action: string,
+  guidance: string[],
+): string => {
+  const history = recentTurns
+    .map((turn) =>
+      [
+        `### Turn ${String(turn.turnNumber)}${turn.whereWhen ? ` (${turn.whereWhen})` : ""}`,
+        `Player: ${turn.playerAction}`,
+        `Story: ${turn.outcome}`,
+        turn.scriptedText && turn.scriptedText,
+        turn.secretInfo && `Secret notes: ${turn.secretInfo}`,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    )
+    .join("\n\n");
+
+  return [
+    section("Story summary", state.summary),
+    section("Recent turns", history),
+    section(
+      "Storyteller directions for this turn (follow these)",
+      guidance.join("\n"),
+    ),
+    `## The player's action\n${action}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+};

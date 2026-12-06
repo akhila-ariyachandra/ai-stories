@@ -1,0 +1,26 @@
+allowBuilds:
+  better-sqlite3: false
+  electron: true
+  esbuild: true
+  electron-winstaller: false
+
+minimumReleaseAgeExclude:
+  - "@tanstack/query-core@5.108.5"
+  - "@tanstack/react-query@5.108.5"
+  - knip@6.52.0
+
+# electron-builder packages node_modules as-is and needs a flat layout
+nodeLinker: hoisted
+
+trustPolicy: no-downgrade
+
+trustPolicyIgnoreAfter: 43200 # 1 month
+
+permissions:
+  "@ui-sdk/core":
+    skills: true
+
+skills:
+  dirs:
+    - .agents/skills
+    - .claude/skills

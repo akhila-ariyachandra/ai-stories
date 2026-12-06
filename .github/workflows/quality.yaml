@@ -1,0 +1,40 @@
+name: Code Quality checks
+on:
+  pull_request:
+    branches: [main]
+concurrency:
+  # Rerun check when the PR is updated, https://stackoverflow.com/a/72408109
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  quality:
+    name: Code Quality
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    env:
+      # The Electron binary isn't needed for static checks
+      ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      # Keep the e2e CLI from sending usage telemetry
+      E2E_TELEMETRY_DISABLED: 1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - uses: pnpm/setup@v3
+        with:
+          cache: true
+
+      - name: Run Knip
+        run: pnpm run knip
+
+      - name: Check formatting
+        run: pnpm run prettier:check
+
+      - name: Type checking
+        run: pnpm run typecheck
+
+      - name: Linting
+        run: pnpm run lint
+
+      - name: Tests
+        run: pnpm run test

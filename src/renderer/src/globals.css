@@ -1,0 +1,47 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+
+@theme {
+  --font-serif:
+    "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+
+:root {
+  color-scheme: dark;
+  --ui-background: var(--color-stone-950);
+  --ui-foreground: var(--color-stone-100);
+  --ui-muted: var(--color-stone-800);
+  --ui-muted-foreground: var(--color-stone-400);
+  --ui-border: var(--color-stone-800);
+  --ui-input: var(--color-stone-500);
+  --ui-primary: var(--color-amber-500);
+  --ui-primary-foreground: var(--color-stone-950);
+  --ui-destructive: var(--color-red-400);
+  --ui-ring: oklch(from var(--color-amber-500) l c h / 0.45);
+  --ui-ring-border: var(--color-amber-400);
+  --ui-radius: 0.375rem;
+  --ui-font-size: 0.875rem;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    @apply h-full;
+  }
+
+  body {
+    @apply bg-stone-950 text-stone-200 antialiased;
+  }
+
+  ::selection {
+    @apply bg-amber-500/30;
+  }
+}
+
+/* A checkbox or switch sits beside its label inside a Field */
+[data-slot="field"]:has(> [data-slot="switch"], > [data-slot="checkbox"]) {
+  flex-direction: row;
+  align-items: center;
+}

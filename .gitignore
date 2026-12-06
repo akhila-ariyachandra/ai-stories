@@ -1,0 +1,26 @@
+# dependencies
+/node_modules
+
+# build output
+/out
+/dist
+
+# misc
+.DS_Store
+*.pem
+*.tsbuildinfo
+.eslintcache
+
+# debug
+npm-debug.log*
+pnpm-debug.log*
+
+# local env files
+.env*.local
+
+# local databases
+*.sqlite
+*.sqlite-journal
+
+# e2e test output
+/.e2e
