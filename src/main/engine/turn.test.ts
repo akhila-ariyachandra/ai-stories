@@ -2,12 +2,14 @@ import { DEFAULT_SETTINGS, type TurnProgress } from "@shared/game";
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  finishReason,
+  type ModelRequest,
+  promptText,
+  usage,
+} from "../test-model";
 import { makeItem, makeState, makeTrigger } from "./test-state";
 import { playTurn } from "./turn";
-
-type LanguageModelV4CallOptions = Parameters<
-  MockLanguageModelV4["doStream"]
->[0];
 
 /**
  * The storyteller, replaced by the AI SDK's mock model. Each request gets the
@@ -15,21 +17,10 @@ type LanguageModelV4CallOptions = Parameters<
  */
 const storyteller = vi.hoisted(() => ({
   replies: [] as (string | Error)[],
-  requests: [] as LanguageModelV4CallOptions[],
+  requests: [] as ModelRequest[],
 }));
 
-const usage = {
-  inputTokens: {
-    total: 1,
-    noCache: 1,
-    cacheRead: undefined,
-    cacheWrite: undefined,
-  },
-  outputTokens: { total: 1, text: 1, reasoning: undefined },
-};
-const finishReason = { unified: "stop" as const, raw: undefined };
-
-const nextReply = (options: LanguageModelV4CallOptions): string => {
+const nextReply = (options: ModelRequest): string => {
   storyteller.requests.push(options);
   const reply = storyteller.replies[storyteller.requests.length - 1];
 
@@ -111,23 +102,13 @@ const takeTurn = (overrides: Partial<Parameters<typeof playTurn>[0]> = {}) =>
   });
 
 /** What kind of reply a request asks for: the fields of a JSON reply, or text */
-const replyFormat = ({ responseFormat }: LanguageModelV4CallOptions) =>
+const replyFormat = ({ responseFormat }: ModelRequest) =>
   responseFormat?.type === "json"
     ? Object.keys(
         (responseFormat.schema as { properties?: object } | undefined)
           ?.properties ?? {},
       )
     : "text";
-
-/** Everything a request was told, instructions and prompt together */
-const promptText = (request: LanguageModelV4CallOptions | undefined) =>
-  (request?.prompt ?? [])
-    .map(({ content }) =>
-      typeof content === "string"
-        ? content
-        : content.map((part) => ("text" in part ? part.text : "")).join("\n"),
-    )
-    .join("\n");
 
 beforeEach(() => {
   storyteller.requests = [];

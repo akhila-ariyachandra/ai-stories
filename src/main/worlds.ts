@@ -171,7 +171,7 @@ const generatorInstructions = [
   "You design worlds for an AI-driven interactive fiction game. Create a rich, coherent, playable setting with clear stakes from the user's idea.",
   "",
   "## Who's who",
-  "- Characters are the 2–3 people the player chooses between to play as. Each is a different way into the same story.",
+  "- Characters are the people the player chooses between to play as. Each is a different way into the same story.",
   "- NPCs are the people the player meets. The storyteller plays them.",
   "- No one is both a Character and an NPC.",
   "- The Background and First action fit any of the Characters, and never name or describe one.",
@@ -188,10 +188,10 @@ export const generateWorld = async (prompt: string): Promise<WorldDetail> => {
     prompt,
   });
 
-  const sameName = (name: string) => name.trim().toLowerCase();
-  const npcNames = new Set(output.npcs.map(({ name }) => sameName(name)));
+  const nameKey = (name: string) => name.trim().toLowerCase();
+  const npcNames = new Set(output.npcs.map(({ name }) => nameKey(name)));
   const playableCharacters = output.playableCharacters.filter(
-    ({ name }) => !npcNames.has(sameName(name)),
+    ({ name }) => !npcNames.has(nameKey(name)),
   );
 
   if (playableCharacters.length === 0) {

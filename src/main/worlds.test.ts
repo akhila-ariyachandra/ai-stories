@@ -2,19 +2,17 @@ import { MockLanguageModelV4 } from "ai/test";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { openDatabase, setDb } from "./db";
+import {
+  finishReason,
+  type ModelRequest,
+  promptText,
+  usage,
+} from "./test-model";
 import { generateWorld, getWorld, listWorlds } from "./worlds";
 
-type LanguageModelV4CallOptions = Parameters<
-  MockLanguageModelV4["doGenerate"]
->[0];
-
-/**
- * The world generator's model, replaced by the AI SDK's mock model. It gives
- * the scripted reply, and every request is recorded.
- */
 const generator = vi.hoisted(() => ({
   reply: "",
-  requests: [] as LanguageModelV4CallOptions[],
+  requests: [] as ModelRequest[],
 }));
 
 vi.mock("./llm", () => ({
@@ -25,16 +23,8 @@ vi.mock("./llm", () => ({
 
         return Promise.resolve({
           content: [{ type: "text", text: generator.reply }],
-          finishReason: { unified: "stop" as const, raw: undefined },
-          usage: {
-            inputTokens: {
-              total: 1,
-              noCache: 1,
-              cacheRead: undefined,
-              cacheWrite: undefined,
-            },
-            outputTokens: { total: 1, text: 1, reasoning: undefined },
-          },
+          finishReason,
+          usage,
           warnings: [],
         });
       },
@@ -58,7 +48,6 @@ const npc = (name: string) => ({
   secret: "",
 });
 
-/** A generated world as the model writes it */
 const reply = {
   title: "The Drowned Crown",
   description: "A harbour city sinking into the sea.",
@@ -84,15 +73,7 @@ const reply = {
   ],
 };
 
-/** Everything the generator was told, instructions and prompt together */
-const toldText = () =>
-  (generator.requests[0]?.prompt ?? [])
-    .map(({ content }) =>
-      typeof content === "string"
-        ? content
-        : content.map((part) => ("text" in part ? part.text : "")).join("\n"),
-    )
-    .join("\n");
+const toldText = () => promptText(generator.requests[0]);
 
 beforeEach(() => {
   setDb(openDatabase(":memory:", migrationsFolder));
@@ -118,7 +99,7 @@ describe("generateWorld", () => {
 
     const told = toldText();
 
-    expect(told).toMatch(/Characters are the 2–3 people the player chooses/);
+    expect(told).toMatch(/Characters are the people the player chooses/);
     expect(told).toMatch(/NPCs are the people the player meets/);
     expect(told).toMatch(/No one is both a Character and an NPC/);
     expect(told).toMatch(
