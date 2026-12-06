@@ -174,7 +174,7 @@ export const buildWrapUpSchema = (
       .min(3)
       .max(3)
       .describe(
-        "Three short, distinct actions the player could take next, written in second person.",
+        "Three short, distinct actions the player could take next, written in second person. They never mention turns.",
       ),
     ...(varEnum
       ? {
@@ -390,7 +390,9 @@ export const buildSystemPrompt = (
         "- Never decide what the player character says or does beyond the player's action.",
         "- Always carry out the player's action, whether it succeeds or fails.",
         "- Other characters finish their side of a conversation: a full answer, a reaction and a follow-up.",
-        "- End the turn where it's clearly the player's move.",
+        "- End at a moment in the story that calls for the player's response, such as a character's question, a threat or a choice in the scene, without asking the player directly.",
+        '- Never end with a question or prompt to the player, such as "What do you do?", "What will you do next?" or "How do you respond?". A character\'s question in quotes is fine.',
+        '- The story has no turns. Never mention turns, turn numbers or earlier turns as such, like "last turn" or "as before". Refer to past events only as things that happened in the story.',
         "- When the player's action is speech, show it being said, in the player's own words or in brief, without adding anything to it. Never write what the player character says next.",
         "- Put all speech in double quotes, opened and closed.",
         `- Write as many paragraphs as the scene needs, from ${String(minParagraphs(turnNumber))} up to ${String(MAX_PARAGRAPHS)}.`,
@@ -435,9 +437,9 @@ export const buildTurnPrompt = (
   guidance: string[],
 ): string => {
   const history = recentTurns
-    .map((turn) =>
+    .map((turn, index) =>
       [
-        `### Turn ${String(turn.turnNumber)}${turn.whereWhen ? ` (${turn.whereWhen})` : ""}`,
+        `### ${index === recentTurns.length - 1 ? "Just before" : "Earlier"}${turn.whereWhen ? ` (${turn.whereWhen})` : ""}`,
         turn.playerAction.trim() && `Player: ${turn.playerAction}`,
         `Narration: ${turn.outcome}`,
         turn.scriptedText && turn.scriptedText,
