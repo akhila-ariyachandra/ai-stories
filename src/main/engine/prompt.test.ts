@@ -342,6 +342,20 @@ describe("buildSystemPrompt", () => {
       rule: "puts all speech in double quotes",
       phrase: /all speech in double quotes, opened and closed/i,
     },
+    {
+      rule: "never names Skills as game stats or mentions their levels",
+      phrase:
+        /never name a skill as a game stat or mention skill levels, ratings or numbers/i,
+    },
+    {
+      rule: "never shows a tracked value as a variable name or raw stat",
+      phrase: /never show a tracked value as a variable name or a raw stat/i,
+    },
+    {
+      rule: "shows Skills and tracked values only through what happens",
+      phrase:
+        /skills and tracked values show only through what happens in the story/i,
+    },
   ])("Narration rules: $rule", ({ phrase }) => {
     for (const turnNumber of [1, 5]) {
       const prompt = buildSystemPrompt(makeState(), turnNumber, [], {});
@@ -350,6 +364,23 @@ describe("buildSystemPrompt", () => {
 
       expect(narration).toMatch(phrase);
     }
+  });
+
+  it("still lists the player character's Skills with their level word and number", () => {
+    const state = makeState({
+      player: {
+        ...makeState().player,
+        skills: [
+          { name: "Stealth", level: 3, hidden: false },
+          { name: "Charm", level: 5, hidden: false },
+        ],
+      },
+    });
+    const prompt = buildSystemPrompt(state, 2, [], {});
+
+    expect(prompt).toContain(
+      "Skills:\n- Stealth: Competent (3/5)\n- Charm: Exceptional (5/5)",
+    );
   });
 
   it("tells the storyteller only once not to act for the player character", () => {
@@ -475,6 +506,17 @@ describe("describeResponseFormat", () => {
       .find((line) => line.startsWith("- options"));
 
     expect(options).toMatch(/never mention turns/i);
+  });
+
+  it("tells the model the suggested actions never name Skills as stats or mention levels or numbers", () => {
+    const text = describeResponseFormat(buildWrapUpSchema(makeState(), []));
+    const options = text
+      .split("\n")
+      .find((line) => line.startsWith("- options"));
+
+    expect(options).toMatch(
+      /never name skills as stats or mention levels or numbers/i,
+    );
   });
 
   it("tells the model the suggested actions are a list of 3 strings", () => {
