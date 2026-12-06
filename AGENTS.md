@@ -23,3 +23,17 @@ Once all changes are done and verified:
 - Delete temp files this session created (paths listed in the session's notes or under `.tmp/`). Do not delete files you didn't create.
 - Stop only the processes this session started (dev servers, watchers, test runners), identified by PID or port. Leave any process that was already running.
 - If something must stay running, say what and why in the final reply.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live as local markdown files under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default triage labels (needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.

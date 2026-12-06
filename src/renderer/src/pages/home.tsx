@@ -117,7 +117,10 @@ export const HomePage = () => {
                     {game.title}
                   </span>
                   <span className="text-xs text-stone-400">
-                    {game.playerName} · turn {game.turnCount}
+                    {game.playerName} ·{" "}
+                    {game.viewedTurn === null
+                      ? `turn ${String(game.turnCount)}`
+                      : `Reading turn ${String(game.viewedTurn)} of ${String(game.turnCount)}`}
                     {game.status === "active" ? "" : ` · ${game.status}`} ·{" "}
                     {formatDate(game.updatedAt)}
                   </span>

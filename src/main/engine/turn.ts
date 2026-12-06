@@ -32,7 +32,7 @@ type PlayTurnInput = {
 
 type PlayTurnResult = {
   state: GameState;
-  turn: Omit<TurnRecord, "id" | "gameId" | "createdAt">;
+  turn: Omit<TurnRecord, "id" | "gameId" | "stateAfter" | "createdAt">;
 };
 
 const normaliseNumber = (value: string): string | undefined => {

@@ -1,15 +1,16 @@
 import { CHANNELS, type StartGameInput, type TurnInput } from "@shared/api";
-import type { Settings } from "@shared/game";
+import type { Settings, ViewedTurn } from "@shared/game";
 import type { World } from "@shared/world";
 import { ipcMain } from "electron";
 import {
   getGame,
   listGames,
+  loadFromTurn,
   removeGame,
   setTracked,
+  setViewedTurn,
   startGame,
   takeTurn,
-  undoTurn,
 } from "./games";
 import { listModels } from "./llm";
 import { getSettings, updateSettings } from "./settings";
@@ -55,7 +56,15 @@ export const registerIpc = (): void => {
       }
     }),
   );
-  ipcMain.handle(CHANNELS.gamesUndo, (_, gameId: string) => undoTurn(gameId));
+  ipcMain.handle(
+    CHANNELS.gamesLoadFromTurn,
+    (_, gameId: string, turnNumber: number) => loadFromTurn(gameId, turnNumber),
+  );
+  ipcMain.handle(
+    CHANNELS.gamesSetViewedTurn,
+    (_, gameId: string, turnNumber: ViewedTurn) =>
+      setViewedTurn(gameId, turnNumber),
+  );
   ipcMain.handle(
     CHANNELS.gamesSetTracked,
     (_, gameId: string, itemId: string, value: string) =>
