@@ -400,6 +400,9 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
   const { viewedTurn, followCurrentTurn, goToTurn } = useViewedTurn(game);
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const actionRef = useRef<HTMLTextAreaElement>(null);
+  // Counts suggested actions put in the action box, to focus it after each
+  const [actionFills, setActionFills] = useState(0);
 
   useEffect(
     () =>
@@ -488,6 +491,22 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
         .catch(() => undefined);
     }
   };
+
+  /** Puts a suggested action in the action box, ready to edit or send */
+  const fillAction = (option: string) => {
+    setAction(option);
+    setActionFills((count) => count + 1);
+  };
+
+  // Once the filled text renders, the cursor can go after it
+  useEffect(() => {
+    const box = actionRef.current;
+
+    if (actionFills > 0 && box) {
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+    }
+  }, [actionFills]);
 
   const loadFromViewed = () => {
     const deleted = currentTurnNumber - viewedTurn;
@@ -660,7 +679,9 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
                     <Button
                       key={option}
                       className="h-auto justify-start py-1.5 text-left whitespace-normal"
-                      onClick={() => submit(option)}
+                      onClick={() => {
+                        fillAction(option);
+                      }}
                     >
                       {option}
                     </Button>
@@ -671,6 +692,7 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
                 <Field className="flex-1">
                   <FieldLabel className="sr-only">Your action</FieldLabel>
                   <Textarea
+                    ref={actionRef}
                     autoResize
                     className="max-h-48"
                     placeholder="What do you do? (Enter to act, Shift+Enter for a new line)"
