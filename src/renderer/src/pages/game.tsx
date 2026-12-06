@@ -68,7 +68,7 @@ const Turn = ({
         <span className="font-semibold">Evaluation:</span> {turn.evaluation}
       </p>
     ) : null}
-    <Prose text={splitNarration(turn.outcome).story} />
+    <Prose text={splitNarration(turn.outcome).narration} />
     {turn.scriptedText ? (
       <Prose
         text={turn.scriptedText}

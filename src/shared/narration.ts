@@ -1,38 +1,95 @@
 type SplitNarration = {
-  /** The story, with a blank line between paragraphs */
-  story: string;
-  /** Everything from the first storyteller section's label onward, or "" */
-  hidden: string;
+  narration: string;
+  secretNotes: string;
 };
 
-/** A line that is only a short label ending in a colon, maybe bold or a heading */
-const LABEL_ONLY =
-  /^#*\s*[*_]*\s*[\p{L}][\p{L}'’ &/-]{0,40}[*_]*\s*:\s*[*_]*$/u;
+const SPECIFIC_LABELS = [
+  "secret notes",
+  "character thoughts",
+  "ooc",
+  "author's note",
+  "authors note",
+  "evaluation",
+  "where and when",
+  "suggested actions",
+];
 
-/** A line starting with one of the storyteller's own labels, text or not */
-const KNOWN_LABEL =
-  /^#*\s*[*_]*\s*(secret notes|notes|character thoughts|thoughts|ooc|author['’]?s note|evaluation|where and when|suggested actions)\s*[*_]*\s*:/iu;
+const COMMON_LABELS = ["notes", "thoughts"];
 
-const startsSection = (line: string) =>
-  LABEL_ONLY.test(line) || KNOWN_LABEL.test(line);
+const KNOWN_LABELS = [...SPECIFIC_LABELS, ...COMMON_LABELS];
 
-/**
- * Splits the storyteller's plain-text narration, finished or still being
- * written, into the story and any sections it wrote after it.
- */
-export const splitNarration = (text: string): SplitNarration => {
+const MARKERS = /^(?<heading>#*)\s*(?<bold>[*_]*)\s*(?<rest>.*)$/u;
+
+const LABEL =
+  /^(?<label>[\p{L}][\p{L}'’ &/-]{0,40}?)\s*[*_]*\s*:\s*[*_]*\s*(?<text>.*)$/u;
+
+const UNFINISHED_LABEL = /^([\p{L}][\p{L}'’ &/-]{0,40}[*_]*)?$/u;
+
+const normalize = (label: string) => label.toLowerCase().replaceAll("’", "'");
+
+const startsSection = (line: string) => {
+  const { heading, bold, rest } = MARKERS.exec(line)?.groups ?? {};
+  const { label, text } = LABEL.exec(rest ?? "")?.groups ?? {};
+
+  if (!label) {
+    return false;
+  }
+
+  if (SPECIFIC_LABELS.includes(normalize(label))) {
+    return true;
+  }
+
+  return (
+    !text &&
+    (COMMON_LABELS.includes(normalize(label)) ||
+      Boolean(heading) ||
+      Boolean(bold))
+  );
+};
+
+// Holds back any start of a known label, so a short story word such as "No"
+// or "Th" waits for its next few letters before it shows.
+const mightStartSection = (line: string) => {
+  const { heading, bold, rest = "" } = MARKERS.exec(line)?.groups ?? {};
+
+  if (heading || bold) {
+    return UNFINISHED_LABEL.test(rest);
+  }
+
+  return (
+    rest !== "" &&
+    KNOWN_LABELS.some((label) => label.startsWith(normalize(rest)))
+  );
+};
+
+export const splitNarration = (
+  text: string,
+  { streaming = false } = {},
+): SplitNarration => {
   const lines = text
     .trimStart()
-    .replace(/^#+[^\n]*/, "")
-    .replace(/^narration:/i, "")
+    .replace(/^#*\s*[*_]*\s*narration\s*[*_]*\s*:[*_]*/i, "")
     .split(/\r?\n/)
     .map((line) => line.trim());
+
+  if (lines[0]?.startsWith("#") && !startsSection(lines[0])) {
+    lines[0] = "";
+  }
+
   const sectionStart = lines.findIndex(startsSection);
-  const storyLines = sectionStart === -1 ? lines : lines.slice(0, sectionStart);
-  const hiddenLines = sectionStart === -1 ? [] : lines.slice(sectionStart);
+  const storyEnd = sectionStart === -1 ? lines.length : sectionStart;
+  const storyLines = lines.slice(0, storyEnd);
+
+  if (
+    streaming &&
+    storyEnd === lines.length &&
+    mightStartSection(storyLines.at(-1) ?? "")
+  ) {
+    storyLines.pop();
+  }
 
   return {
-    story: storyLines.filter(Boolean).join("\n\n"),
-    hidden: hiddenLines.join("\n").trim(),
+    narration: storyLines.filter(Boolean).join("\n\n"),
+    secretNotes: lines.slice(storyEnd).join("\n").trim(),
   };
 };

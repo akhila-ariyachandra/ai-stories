@@ -100,7 +100,10 @@ export const playTurn = async ({
 
   for await (const delta of narrate.textStream) {
     text += delta;
-    onProgress({ ...judgement, outcome: splitNarration(text).story });
+    onProgress({
+      ...judgement,
+      outcome: splitNarration(text, { streaming: true }).narration,
+    });
   }
 
   if (streamError) {
@@ -111,7 +114,7 @@ export const playTurn = async ({
         });
   }
 
-  const { story: narration, hidden } = splitNarration(text);
+  const { narration, secretNotes } = splitNarration(text);
 
   if (!narration) {
     throw new Error("The model wrote no narration");
@@ -220,8 +223,7 @@ export const playTurn = async ({
       evaluation: judgement.evaluation,
       whereWhen: judgement.whereWhen,
       outcome: narration,
-      // Sections the storyteller wrote after the story join its secret notes
-      secretInfo: [output.secretInfo, hidden].filter(Boolean).join("\n\n"),
+      secretInfo: [output.secretInfo, secretNotes].filter(Boolean).join("\n\n"),
       scriptedText: scriptedText.filter(Boolean).join("\n\n"),
       options: output.options.slice(0, 3),
       trackedChanges,
