@@ -33,6 +33,7 @@ const toTurn = (row: TurnRow): TurnRecord => ({
   options: row.options,
   trackedChanges: row.trackedChanges,
   firedTriggers: row.firedTriggers,
+  stateAfter: row.stateAfter,
   createdAt: row.createdAt.getTime(),
 });
 
@@ -246,7 +247,7 @@ export const takeTurn = async (
     // Fold older turns into the summary once enough have piled up
     const pending = [
       ...unsummarized,
-      { ...turn, id: "", gameId: "", createdAt: 0 },
+      { ...turn, id: "", gameId: "", stateAfter: state, createdAt: 0 },
     ];
     let nextState = state;
 

@@ -271,17 +271,26 @@ export const Spinner = () => (
   />
 );
 
-type DeletePayload = { title: string; description: string };
+type ConfirmPayload = {
+  title: string;
+  description: string;
+  confirmLabel: string;
+};
 
-const deleteConfirm = createConfirm<DeletePayload>();
+const destructiveConfirm = createConfirm<ConfirmPayload>();
 
-export const confirmDelete = (payload: DeletePayload): Promise<boolean> =>
-  deleteConfirm(payload);
+export const confirmDestructive = (payload: ConfirmPayload): Promise<boolean> =>
+  destructiveConfirm(payload);
+
+export const confirmDelete = (
+  payload: Omit<ConfirmPayload, "confirmLabel">,
+): Promise<boolean> =>
+  destructiveConfirm({ ...payload, confirmLabel: "Delete forever" });
 
 export const ConfirmHost = () => (
-  <AlertDialog controller={deleteConfirm.controller}>
+  <AlertDialog controller={destructiveConfirm.controller}>
     <AlertDialogBackdrop />
-    <AlertDialogContent<DeletePayload>>
+    <AlertDialogContent<ConfirmPayload>>
       {(state) => (
         <>
           <AlertDialogTitle>{state.payload?.title}</AlertDialogTitle>
@@ -295,7 +304,7 @@ export const ConfirmHost = () => (
               value="confirm"
               data-agent-confirm="Permanently deletes it. This can't be undone."
             >
-              Delete forever
+              {state.payload?.confirmLabel}
             </AlertDialogClose>
           </div>
         </>
