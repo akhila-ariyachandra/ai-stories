@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Taking a turn sends no reply limit to the model.
-- [ ] The settings no longer include a reply limit, and Settings doesn't show Max output tokens.
-- [ ] A reply limit saved before is ignored, and saving settings works as before.
-- [ ] Settings screen and settings store tests are updated to match, including the one added for the 4,096 default.
+- [x] Taking a turn sends no reply limit to the model.
+- [x] The settings no longer include a reply limit, and Settings doesn't show Max output tokens.
+- [x] A reply limit saved before is ignored, and saving settings works as before.
+- [x] Settings screen and settings store tests are updated to match, including the one added for the 4,096 default.
