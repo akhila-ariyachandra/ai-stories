@@ -3,6 +3,11 @@ import { SKILL_LEVELS } from "@shared/world";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
+import {
+  NumberInput,
+  NumberInputControl,
+  NumberInputGroup,
+} from "@ui-sdk/react/number-input";
 import { Textarea } from "@ui-sdk/react/textarea";
 import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
@@ -237,6 +242,94 @@ const Sidebar = ({
   );
 };
 
+// Screen state for now; null follows the current turn
+const useViewedTurn = (game: GameDetail) => {
+  const [saved, setSaved] = useState<number | null>(game.viewedTurn);
+  const current = game.turns.length;
+  const viewed =
+    saved !== null && saved >= 1 && saved < current ? saved : current;
+  const view = (turnNumber: number | null) => {
+    setSaved(turnNumber === null || turnNumber >= current ? null : turnNumber);
+  };
+
+  return [viewed, view] as const;
+};
+
+const TurnNavigation = ({
+  viewed,
+  total,
+  disabled,
+  onView,
+}: {
+  viewed: number;
+  total: number;
+  disabled: boolean;
+  onView: (turnNumber: number) => void;
+}) => {
+  const [draft, setDraft] = useState<number | null>(null);
+  const go = (turnNumber: number) => {
+    setDraft(null);
+    onView(turnNumber);
+  };
+
+  return (
+    <nav
+      aria-label="Turns"
+      className="flex flex-wrap items-center justify-center gap-2 border-b border-stone-800 px-6 py-2 text-sm"
+    >
+      <Button
+        disabled={disabled || viewed <= 1}
+        onClick={() => {
+          go(viewed - 1);
+        }}
+      >
+        Previous turn
+      </Button>
+      <p aria-live="polite" className="px-2 text-stone-300">
+        {`Turn ${String(viewed)} of ${String(total)}`}
+      </p>
+      <Button
+        disabled={disabled || viewed >= total}
+        onClick={() => {
+          go(viewed + 1);
+        }}
+      >
+        Next turn
+      </Button>
+      <Button
+        disabled={disabled || viewed >= total}
+        onClick={() => {
+          go(total);
+        }}
+      >
+        Current turn
+      </Button>
+      <Field className="flex items-center gap-2">
+        <FieldLabel className="text-stone-400">Go to turn</FieldLabel>
+        <NumberInput
+          className="w-20"
+          value={draft ?? viewed}
+          min={1}
+          max={total}
+          disabled={disabled}
+          onValueChange={setDraft}
+          onValueCommit={(value) => {
+            if (value === null) {
+              setDraft(null);
+            } else {
+              go(value);
+            }
+          }}
+        >
+          <NumberInputGroup>
+            <NumberInputControl />
+          </NumberInputGroup>
+        </NumberInput>
+      </Field>
+    </nav>
+  );
+};
+
 export const PlayView = ({ game }: { game: GameDetail }) => {
   const queryClient = useQueryClient();
   const [action, setAction] = useState(
@@ -245,6 +338,8 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
   const [guidance, setGuidance] = useState("");
   const [storyteller, setStoryteller] = useState(false);
   const [progress, setProgress] = useState<TurnProgress | null>(null);
+  const [viewed, view] = useViewedTurn(game);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(
@@ -265,6 +360,7 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
     }) => window.api.games.turn({ gameId: game.id, ...value }),
     onSuccess: async (detail) => {
       queryClient.setQueryData(["game", game.id], detail);
+      view(null);
       setAction("");
       setGuidance("");
       await queryClient.invalidateQueries({ queryKey: ["games"] });
@@ -286,23 +382,38 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
       window.api.games.loadFromTurn(game.id, turnNumber),
     onSuccess: (detail) => {
       queryClient.setQueryData(["game", game.id], detail);
+      view(null);
     },
   });
 
+  const current = game.turns.length;
   const lastTurn = game.turns.at(-1);
-  // While a turn is regenerated, hide the turns it replaces
-  const loadingFrom = turn.isPending ? turn.variables.loadFromTurn : undefined;
-  const shownTurns =
-    loadingFrom === undefined
-      ? game.turns
-      : game.turns.filter((record) => record.turnNumber <= loadingFrom);
-  const turnCount = game.turns.length;
+  // While a turn is written, its own page shows in place of the viewed turn
+  const writing = turn.isPending
+    ? (turn.variables.loadFromTurn ?? current) + 1
+    : null;
+  const pageTurn = writing ?? viewed;
+  const total = writing ?? current;
+  const record =
+    writing === null
+      ? game.turns.find((item) => item.turnNumber === viewed)
+      : undefined;
+  const onCurrent = writing === null && viewed === current;
   const outcomeLength = progress?.outcome?.length ?? 0;
   const busy = turn.isPending || undo.isPending;
+  const ended = game.state.status !== "active";
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: "end" });
-  }, [turnCount, outcomeLength]);
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+    }
+  }, [pageTurn]);
+
+  useEffect(() => {
+    if (outcomeLength > 0) {
+      bottomRef.current?.scrollIntoView({ block: "end" });
+    }
+  }, [outcomeLength]);
 
   const submit = async (value: string) => {
     if (value.trim() && !turn.isPending) {
@@ -312,7 +423,7 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
     }
   };
 
-  const retry = async () => {
+  const regenerate = async () => {
     if (!lastTurn) {
       return;
     }
@@ -326,8 +437,6 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
       })
       .catch(() => undefined);
   };
-
-  const ended = game.state.status !== "active";
 
   return (
     <div className="flex h-full">
@@ -343,12 +452,6 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
               onChange={setStoryteller}
             />
             <Button
-              disabled={!lastTurn || busy}
-              onClick={() => retry().catch(() => undefined)}
-            >
-              Retry last turn
-            </Button>
-            <Button
               disabled={!lastTurn || lastTurn.turnNumber < 2 || busy}
               onClick={() =>
                 lastTurn
@@ -363,17 +466,26 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-8">
+        {total > 0 ? (
+          <TurnNavigation
+            viewed={pageTurn}
+            total={total}
+            disabled={busy}
+            onView={view}
+          />
+        ) : null}
+
+        <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 py-8">
           <div className="mx-auto flex max-w-3xl flex-col gap-10">
-            {game.state.world.background ? (
+            {pageTurn <= 1 && game.state.world.background ? (
               <Prose
                 text={game.state.world.background}
                 className="text-stone-300"
               />
             ) : null}
-            {shownTurns.map((record) => (
+            {record ? (
               <Turn key={record.id} turn={record} storyteller={storyteller} />
-            ))}
+            ) : null}
             {turn.isPending ? (
               <article aria-busy="true" className="flex flex-col gap-3">
                 <p className="border-l-2 border-amber-500/60 pl-3 text-stone-400 italic">
@@ -393,7 +505,7 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
                 )}
               </article>
             ) : null}
-            {ended ? (
+            {onCurrent && ended ? (
               <p
                 className={cn(
                   "rounded-md px-4 py-3 text-center font-serif text-xl",
@@ -406,21 +518,39 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
                 story has ended.
               </p>
             ) : null}
+            {onCurrent && lastTurn ? (
+              <div>
+                <Button
+                  disabled={busy}
+                  onClick={() => regenerate().catch(() => undefined)}
+                >
+                  Regenerate turn
+                </Button>
+              </div>
+            ) : null}
             <div ref={bottomRef} />
           </div>
         </div>
 
-        {ended ? null : (
+        {record && !onCurrent ? (
+          <div className="border-t border-stone-800 px-6 py-4">
+            <p className="mx-auto max-w-3xl text-stone-400">
+              {`You're reading turn ${String(viewed)}. The story continues to turn ${String(current)}.`}
+            </p>
+          </div>
+        ) : null}
+
+        {(onCurrent || turn.isPending) && !ended ? (
           <div className="border-t border-stone-800 px-6 py-4">
             <div className="mx-auto flex max-w-3xl flex-col gap-3">
               <ErrorMessage error={turn.error ?? undo.error} />
-              {lastTurn && !turn.isPending ? (
+              {record ? (
                 <div
                   role="group"
                   aria-label="Suggested actions"
                   className="flex flex-col gap-1.5"
                 >
-                  {lastTurn.options.map((option) => (
+                  {record.options.map((option) => (
                     <Button
                       key={option}
                       className="h-auto justify-start py-1.5 text-left whitespace-normal"
@@ -465,7 +595,7 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
               ) : null}
             </div>
           </div>
-        )}
+        ) : null}
       </div>
       <Sidebar game={game} storyteller={storyteller} />
     </div>
