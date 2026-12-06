@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import {
   aiUpdatableItems,
+  buildSystemPrompt,
   buildTurnPrompt,
+  buildTurnSchema,
   mentions,
   splitList,
   substitute,
@@ -186,5 +189,78 @@ describe("buildTurnPrompt", () => {
     expect(prompt).toContain(
       "## Begin the story\nThe player has not acted yet. Open the story from the background.",
     );
+  });
+});
+
+describe("buildSystemPrompt", () => {
+  it("asks for 3-5 paragraphs in second person, present tense on the opening turn", () => {
+    const prompt = buildSystemPrompt(makeState(), 1, [], {});
+
+    expect(prompt).toContain("3–5 paragraphs");
+    expect(prompt).not.toContain("2–4 paragraphs");
+    expect(prompt).toContain("second person");
+    expect(prompt).toContain("present tense");
+  });
+
+  it("asks for 2-4 paragraphs in second person, present tense on later turns", () => {
+    const prompt = buildSystemPrompt(makeState(), 5, [], {});
+
+    expect(prompt).toContain("2–4 paragraphs");
+    expect(prompt).not.toContain("3–5 paragraphs");
+    expect(prompt).toContain("second person");
+    expect(prompt).toContain("present tense");
+  });
+
+  it("sets the narration rules before the world's Author style and instructions, which can't override them", () => {
+    const state = makeState({
+      world: {
+        ...makeState().world,
+        authorStyle: "Write in the third person, past tense.",
+        mainInstructions: "Keep turns to one paragraph.",
+      },
+    });
+    const prompt = buildSystemPrompt(state, 3, [], {});
+    const narration = prompt.indexOf("## Narration");
+
+    expect(narration).toBeGreaterThan(-1);
+    expect(narration).toBeLessThan(prompt.indexOf("## Author style"));
+    expect(narration).toBeLessThan(prompt.indexOf("## Instructions"));
+    expect(prompt).toMatch(/Author style and instructions can't change/);
+  });
+
+  it('makes "you" the player character and keeps their name out of the narration', () => {
+    const prompt = buildSystemPrompt(makeState(), 2, [], {});
+
+    expect(prompt).toContain(
+      '"You" and "your" always mean the player character',
+    );
+    expect(prompt).toContain('"he", "she" or "they"');
+    expect(prompt).toContain("only when someone says it aloud");
+  });
+});
+
+describe("buildTurnSchema", () => {
+  const narrationDescription = (turnNumber: number) => {
+    const schema = z.toJSONSchema(
+      buildTurnSchema(makeState(), turnNumber, []),
+    ) as { properties: Record<string, { description?: string }> };
+
+    return schema.properties.outcome?.description ?? "";
+  };
+
+  it("asks for 3-5 paragraphs in second person, present tense on the opening turn", () => {
+    const description = narrationDescription(1);
+
+    expect(description).toContain("3–5 paragraphs");
+    expect(description).toContain("second person");
+    expect(description).toContain("present tense");
+  });
+
+  it("asks for 2-4 paragraphs in second person, present tense on later turns", () => {
+    const description = narrationDescription(4);
+
+    expect(description).toContain("2–4 paragraphs");
+    expect(description).toContain("second person");
+    expect(description).toContain("present tense");
   });
 });

@@ -4,12 +4,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The built-in instructions address the player character as "you", and include the second-person, present-tense narration rules described above.
-- [ ] The built-in instructions ask for 3–5 paragraphs on turn 1 and 2–4 paragraphs on later turns.
-- [ ] The narration rules appear before the world's Author style and instructions, and say that those can't change the point of view or length.
-- [ ] The response format's narration description gives the same paragraph count for the turn and asks for second person, present tense.
-- [ ] The suggested actions, the story summary and the secret notes are unchanged.
-- [ ] Prompt unit tests cover the opening turn and a later turn.
+- [x] The built-in instructions address the player character as "you", and include the second-person, present-tense narration rules described above.
+- [x] The built-in instructions ask for 3–5 paragraphs on turn 1 and 2–4 paragraphs on later turns.
+- [x] The narration rules appear before the world's Author style and instructions, and say that those can't change the point of view or length.
+- [x] The response format's narration description gives the same paragraph count for the turn and asks for second person, present tense.
+- [x] The suggested actions, the story summary and the secret notes are unchanged.
+- [x] Prompt unit tests cover the opening turn and a later turn.
 - [ ] Checked by hand against LM Studio: a new playthrough's opening turn and a later turn come back in second person with several paragraphs.

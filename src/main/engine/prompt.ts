@@ -108,6 +108,10 @@ export const aiUpdatableItems = (state: GameState) =>
       (item.visibility === "everyone" || item.visibility === "ai"),
   );
 
+/** How long the narration should be: the opening turn sets the scene */
+const narrationLength = (turnNumber: number) =>
+  turnNumber === 1 ? "3–5 paragraphs" : "2–4 paragraphs";
+
 const nonEmptyEnum = (values: string[]) => {
   const [first, ...rest] = values;
 
@@ -132,6 +136,7 @@ export type TurnOutput = {
 
 export const buildTurnSchema = (
   state: GameState,
+  turnNumber: number,
   eventTriggers: Trigger[],
 ): z.ZodType<TurnOutput> => {
   const varEnum = nonEmptyEnum(
@@ -158,7 +163,7 @@ export const buildTurnSchema = (
     outcome: z
       .string()
       .describe(
-        "The story text describing what happens. Several paragraphs of vivid prose.",
+        `The narration: what happens, in ${narrationLength(turnNumber)} of vivid prose, written in second person, present tense, addressing the player character as "you".`,
       ),
     secretInfo: z
       .string()
@@ -287,8 +292,19 @@ export const buildSystemPrompt = (
     .join("\n");
 
   return [
-    "You are the storyteller and game master of an interactive text adventure. The player describes what their character attempts, and you decide what actually happens, staying consistent with the world, the story so far and the character's abilities. Actions can fail. Never act or speak for the player character beyond what they stated. Keep the story moving and give non-player characters their own motives.",
+    "You are the storyteller and game master of an interactive text adventure. The player plays a character, whom your narration addresses as \"you\". The player describes what their character attempts, and you decide what actually happens, staying consistent with the world, the story so far and the character's abilities. Actions can fail. Never decide what the player character says or does beyond the player's action. Keep the story moving and give non-player characters their own motives.",
     "",
+    section(
+      "Narration",
+      [
+        "These rules always apply. The world's Author style and instructions can't change the point of view or the length of the narration.",
+        "- Write the narration in second person, present tense.",
+        '- "You" and "your" always mean the player character. Name other characters or call them "he", "she" or "they".',
+        "- Use the player character's name only when someone says it aloud.",
+        "- Never decide what the player character says or does beyond the player's action.",
+        `- Write ${narrationLength(turnNumber)} of narration.`,
+      ].join("\n"),
+    ),
     section("Author style", sub(world.authorStyle)),
     section("Instructions", sub(world.mainInstructions)),
     ...world.instructionBlocks.map((block) =>

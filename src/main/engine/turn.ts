@@ -71,7 +71,9 @@ export const playTurn = async ({
       activeKeywordBlocks,
     ),
     prompt: buildTurnPrompt(state, recentTurns, action, allGuidance),
-    output: Output.object({ schema: buildTurnSchema(state, eventTriggers) }),
+    output: Output.object({
+      schema: buildTurnSchema(state, turnNumber, eventTriggers),
+    }),
     temperature: settings.temperature,
     maxOutputTokens: settings.maxOutputTokens,
     onError: ({ error }) => {
