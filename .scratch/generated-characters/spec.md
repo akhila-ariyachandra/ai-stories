@@ -1,6 +1,6 @@
 # Generated worlds offer only Characters to play as
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 

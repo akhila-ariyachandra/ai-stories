@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The generator's instructions include the "Response format" section, built from its schema by the existing response-format helper
 - [x] The instructions say who Characters and NPCs are, that no one is in both, and that the Background and First action fit any Character
@@ -16,3 +16,11 @@
   - the saved Characters and NPCs
 - [ ] Hand check against LM Studio: generate two or three worlds from different ideas. Every Character is someone to play as, no NPC appears among them, and the Background doesn't describe one particular Character. Record the results under a `## Comments` section in this ticket
 - [x] Quality checks and the test suite pass
+
+## Comments
+
+**Hand check skipped, 2026-12-06.** Generating a world against cydonia-24b-v4.3 in LM Studio took more than 8 minutes without finishing, so the hand check was stopped at the user's request. The box above stays unticked. Still unchecked by hand:
+
+- whether every generated Character is someone to play as
+- whether the Background avoids describing one particular Character
+- whether LM Studio enforces the 2–3 and 3–6 list counts, or a reply outside them fails with a schema error

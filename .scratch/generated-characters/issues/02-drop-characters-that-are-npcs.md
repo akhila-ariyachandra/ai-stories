@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (The world generator knows who the Characters are)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] A Character matching an NPC's name, in any case and with surrounding spaces ignored, is dropped from the saved world
 - [x] The NPC is kept
