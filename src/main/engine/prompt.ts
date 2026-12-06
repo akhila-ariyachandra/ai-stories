@@ -108,6 +108,28 @@ export const aiUpdatableItems = (state: GameState) =>
       (item.visibility === "everyone" || item.visibility === "ai"),
   );
 
+/** The opening turn sets the scene before the player has acted */
+const isOpeningTurn = (turnNumber: number) => turnNumber === 1;
+
+/** The most paragraphs a turn's narration can have */
+const MAX_PARAGRAPHS = 10;
+
+/** The fewest paragraphs a turn's narration can have: the opening turn sets the scene */
+const minParagraphs = (turnNumber: number) =>
+  isOpeningTurn(turnNumber) ? 3 : 2;
+
+/**
+ * Turns the storyteller's narration paragraphs, finished or still being
+ * written, into narration text with a blank line between paragraphs.
+ */
+export const joinNarration = (
+  paragraphs: readonly (string | undefined)[] | undefined,
+): string =>
+  (paragraphs ?? [])
+    .map((paragraph) => paragraph?.trim() ?? "")
+    .filter(Boolean)
+    .join("\n\n");
+
 const nonEmptyEnum = (values: string[]) => {
   const [first, ...rest] = values;
 
@@ -121,7 +143,7 @@ const nonEmptyEnum = (values: string[]) => {
 export type TurnOutput = {
   evaluation: string;
   whereWhen: string;
-  outcome: string;
+  narration: string[];
   secretInfo: string;
   options: string[];
   trackedUpdates?: { variable: string; value: string }[];
@@ -132,6 +154,7 @@ export type TurnOutput = {
 
 export const buildTurnSchema = (
   state: GameState,
+  turnNumber: number,
   eventTriggers: Trigger[],
 ): z.ZodType<TurnOutput> => {
   const varEnum = nonEmptyEnum(
@@ -155,10 +178,12 @@ export const buildTurnSchema = (
       .describe(
         "Short location and time after this turn, e.g. 'Rell docks, dusk'.",
       ),
-    outcome: z
-      .string()
+    narration: z
+      .array(z.string())
+      .min(minParagraphs(turnNumber))
+      .max(MAX_PARAGRAPHS)
       .describe(
-        "The story text describing what happens. Several paragraphs of vivid prose.",
+        'The narration: what happens, as a list of paragraphs of vivid prose. Each item is one paragraph, written in second person, present tense, addressing the player character as "you".',
       ),
     secretInfo: z
       .string()
@@ -205,6 +230,54 @@ export const buildTurnSchema = (
         }
       : {}),
   }) as unknown as z.ZodType<TurnOutput>;
+};
+
+/**
+ * Explains each field of the response format to the storyteller. LM Studio
+ * enforces the format's structure, but the model never sees its descriptions.
+ */
+type JsonSchemaField = {
+  type?: string;
+  description?: string;
+  items?: { type?: string };
+  minItems?: number;
+  maxItems?: number;
+};
+
+const itemLimits = ({ minItems, maxItems }: JsonSchemaField): string => {
+  if (minItems !== undefined && maxItems !== undefined) {
+    return minItems === maxItems
+      ? `${String(minItems)} `
+      : `${String(minItems)}–${String(maxItems)} `;
+  }
+  if (minItems !== undefined) {
+    return `at least ${String(minItems)} `;
+  }
+  if (maxItems !== undefined) {
+    return `up to ${String(maxItems)} `;
+  }
+
+  return "";
+};
+
+/** A field's shape, for lists only: the model can't see the schema's limits */
+const fieldShape = (field: JsonSchemaField): string =>
+  field.type === "array"
+    ? ` (list of ${itemLimits(field)}${field.items?.type ?? "item"}s)`
+    : "";
+
+export const describeResponseFormat = (schema: z.ZodType): string => {
+  const { properties = {} } = z.toJSONSchema(schema) as {
+    properties?: Record<string, JsonSchemaField>;
+  };
+  const fields = Object.entries(properties)
+    .map(
+      ([name, field]) =>
+        `- ${name}${fieldShape(field)}: ${field.description ?? ""}`,
+    )
+    .join("\n");
+
+  return `## Response format\nAnswer with a JSON object with these fields, in this order:\n${fields}\n`;
 };
 
 const section = (title: string, body: string) =>
@@ -287,8 +360,19 @@ export const buildSystemPrompt = (
     .join("\n");
 
   return [
-    "You are the storyteller and game master of an interactive text adventure. The player describes what their character attempts, and you decide what actually happens, staying consistent with the world, the story so far and the character's abilities. Actions can fail. Never act or speak for the player character beyond what they stated. Keep the story moving and give non-player characters their own motives.",
+    'You are the storyteller and game master of an interactive text adventure. The player plays a character, whom your narration addresses as "you". The player describes what their character attempts, and you decide what actually happens, staying consistent with the world, the story so far and the character\'s abilities. Actions can fail. Keep the story moving and give non-player characters their own motives.',
     "",
+    section(
+      "Narration",
+      [
+        "These rules always apply. The world's Author style and instructions can't change the point of view or the length of the narration.",
+        "- Write the narration in second person, present tense.",
+        '- In the narration, "you" and "your" always mean the player character. Name other characters or call them "he", "she" or "they".',
+        "- Use the player character's name only when someone says it aloud.",
+        "- Never decide what the player character says or does beyond the player's action.",
+        `- Write as many paragraphs as the scene needs, from ${String(minParagraphs(turnNumber))} up to ${String(MAX_PARAGRAPHS)}.`,
+      ].join("\n"),
+    ),
     section("Author style", sub(world.authorStyle)),
     section("Instructions", sub(world.mainInstructions)),
     ...world.instructionBlocks.map((block) =>
@@ -313,7 +397,7 @@ export const buildSystemPrompt = (
     section(
       "Watched events",
       events &&
-        `Report an event code in triggeredEvents only if that situation clearly occurred in this turn's outcome:\n${events}`,
+        `Report an event code in triggeredEvents only if that situation clearly occurred in this turn's narration:\n${events}`,
     ),
     section("Game end", endConditions),
   ]
@@ -332,7 +416,7 @@ export const buildTurnPrompt = (
       [
         `### Turn ${String(turn.turnNumber)}${turn.whereWhen ? ` (${turn.whereWhen})` : ""}`,
         turn.playerAction.trim() && `Player: ${turn.playerAction}`,
-        `Story: ${turn.outcome}`,
+        `Narration: ${turn.outcome}`,
         turn.scriptedText && turn.scriptedText,
         turn.secretInfo && `Secret notes: ${turn.secretInfo}`,
       ]
@@ -345,7 +429,7 @@ export const buildTurnPrompt = (
     section("Story summary", state.summary),
     section("Recent turns", history),
     section(
-      "Storyteller directions for this turn (follow these)",
+      "Storyteller directions for this turn (follow these within the narration rules: point of view and length still apply)",
       guidance.join("\n"),
     ),
     action.trim()

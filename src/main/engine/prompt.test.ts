@@ -1,7 +1,13 @@
+import type { TurnRecord } from "@shared/game";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import {
   aiUpdatableItems,
+  buildSystemPrompt,
   buildTurnPrompt,
+  buildTurnSchema,
+  describeResponseFormat,
+  joinNarration,
   mentions,
   splitList,
   substitute,
@@ -17,6 +23,27 @@ describe("splitList", () => {
       "lighthouse",
       "keeper",
     ]);
+  });
+});
+
+describe("joinNarration", () => {
+  it("joins the paragraphs with a blank line", () => {
+    expect(
+      joinNarration(["You wake.", "The lamp is out.", "Something knocks."]),
+    ).toBe("You wake.\n\nThe lamp is out.\n\nSomething knocks.");
+  });
+
+  it("drops empty and whitespace-only paragraphs", () => {
+    expect(joinNarration(["You wake.", "", "  \n", "The lamp is out."])).toBe(
+      "You wake.\n\nThe lamp is out.",
+    );
+  });
+
+  it("turns a partial list, still being written, into the narration so far", () => {
+    expect(joinNarration(undefined)).toBe("");
+    expect(joinNarration(["You wake.", undefined, "The la"])).toBe(
+      "You wake.\n\nThe la",
+    );
   });
 });
 
@@ -187,4 +214,182 @@ describe("buildTurnPrompt", () => {
       "## Begin the story\nThe player has not acted yet. Open the story from the background.",
     );
   });
+
+  it("labels each recent turn's narration as Narration", () => {
+    const state = makeState();
+    const turn: TurnRecord = {
+      id: "t1",
+      gameId: "g1",
+      turnNumber: 1,
+      playerAction: "Light the lamp.",
+      guidance: "",
+      evaluation: "",
+      whereWhen: "",
+      outcome: "You strike a match.",
+      secretInfo: "",
+      scriptedText: "",
+      options: [],
+      trackedChanges: [],
+      firedTriggers: [],
+      stateAfter: state,
+      createdAt: 0,
+    };
+    const prompt = buildTurnPrompt(state, [turn], "Look around.", []);
+
+    expect(prompt).toContain("Narration: You strike a match.");
+    expect(prompt).not.toContain("Story: ");
+  });
+
+  it("keeps the narration rules in force over the storyteller directions", () => {
+    const prompt = buildTurnPrompt(makeState(), [], "Look around.", [
+      "A storm rolls in.",
+    ]);
+
+    expect(prompt).toContain("A storm rolls in.");
+    expect(prompt).toMatch(
+      /follow these within the narration rules: point of view and length still apply/,
+    );
+  });
+});
+
+describe("buildSystemPrompt", () => {
+  it("asks for as many paragraphs as the scene needs, from 3 up to 10, on the opening turn", () => {
+    const prompt = buildSystemPrompt(makeState(), 1, [], {});
+
+    expect(prompt).toContain(
+      "Write as many paragraphs as the scene needs, from 3 up to 10.",
+    );
+    expect(prompt).toContain("second person");
+    expect(prompt).toContain("present tense");
+  });
+
+  it("asks for as many paragraphs as the scene needs, from 2 up to 10, on later turns", () => {
+    const prompt = buildSystemPrompt(makeState(), 5, [], {});
+
+    expect(prompt).toContain(
+      "Write as many paragraphs as the scene needs, from 2 up to 10.",
+    );
+  });
+
+  it("gives no fixed paragraph range and asks for no blank lines", () => {
+    for (const turnNumber of [1, 5]) {
+      const prompt = buildSystemPrompt(makeState(), turnNumber, [], {});
+
+      expect(prompt).not.toMatch(/\d–\d paragraphs/);
+      expect(prompt).not.toContain("blank line");
+    }
+  });
+
+  it("sets the narration rules before the world's Author style and instructions, which can't override them", () => {
+    const state = makeState({
+      world: {
+        ...makeState().world,
+        authorStyle: "Write in the third person, past tense.",
+        mainInstructions: "Keep turns to one paragraph.",
+      },
+    });
+    const prompt = buildSystemPrompt(state, 3, [], {});
+    const narration = prompt.indexOf("## Narration");
+
+    expect(narration).toBeGreaterThan(-1);
+    expect(narration).toBeLessThan(prompt.indexOf("## Author style"));
+    expect(narration).toBeLessThan(prompt.indexOf("## Instructions"));
+    expect(prompt).toMatch(/Author style and instructions can't change/);
+  });
+
+  it('makes "you" the player character and keeps their name out of the narration', () => {
+    const prompt = buildSystemPrompt(makeState(), 2, [], {});
+
+    expect(prompt).toContain(
+      'In the narration, "you" and "your" always mean the player character',
+    );
+    expect(prompt).toContain('"he", "she" or "they"');
+    expect(prompt).toContain("only when someone says it aloud");
+  });
+
+  it("tells the storyteller only once not to act for the player character", () => {
+    const prompt = buildSystemPrompt(makeState(), 2, [], {});
+
+    expect(
+      prompt.split(
+        "Never decide what the player character says or does beyond the player's action",
+      ),
+    ).toHaveLength(2);
+  });
+});
+
+describe("buildTurnSchema", () => {
+  type NarrationField = {
+    type?: string;
+    minItems?: number;
+    maxItems?: number;
+    description?: string;
+    items?: { type?: string };
+  };
+
+  const narrationField = (turnNumber: number): NarrationField => {
+    const schema = z.toJSONSchema(
+      buildTurnSchema(makeState(), turnNumber, []),
+    ) as { properties: Record<string, NarrationField> };
+
+    return schema.properties.narration ?? {};
+  };
+
+  it.each([
+    { turn: "the opening turn", turnNumber: 1, minItems: 3 },
+    { turn: "later turns", turnNumber: 4, minItems: 2 },
+  ])(
+    "asks for a list of $minItems to 10 paragraphs on $turn",
+    ({ turnNumber, minItems }) => {
+      const field = narrationField(turnNumber);
+
+      expect(field.type).toBe("array");
+      expect(field.items?.type).toBe("string");
+      expect(field.minItems).toBe(minItems);
+      expect(field.maxItems).toBe(10);
+    },
+  );
+
+  it("describes each item as one paragraph in second person, present tense", () => {
+    const { description = "" } = narrationField(4);
+
+    expect(description).toContain("one paragraph");
+    expect(description).toContain("second person");
+    expect(description).toContain("present tense");
+    expect(description).not.toContain("blank line");
+  });
+});
+
+describe("describeResponseFormat", () => {
+  // LM Studio enforces the format's structure but never shows the model its
+  // descriptions, so the instructions have to explain each field
+  it("explains every field of the response format, with its description", () => {
+    const schema = buildTurnSchema(makeState(), 2, []);
+    const { properties } = z.toJSONSchema(schema) as {
+      properties: Record<string, { description?: string }>;
+    };
+    const text = describeResponseFormat(schema);
+
+    expect(text).toContain("## Response format");
+    expect(Object.keys(properties)).toContain("narration");
+
+    for (const [name, field] of Object.entries(properties)) {
+      expect(text).toMatch(new RegExp(`^- ${name}[ :]`, "m"));
+      expect(text).toContain(`: ${field.description ?? ""}`);
+    }
+  });
+
+  it.each([
+    { turn: "the opening turn", turnNumber: 1, shape: "list of 3–10 strings" },
+    { turn: "later turns", turnNumber: 2, shape: "list of 2–10 strings" },
+  ])(
+    "tells the model the narration is a $shape on $turn",
+    ({ turnNumber, shape }) => {
+      const text = describeResponseFormat(
+        buildTurnSchema(makeState(), turnNumber, []),
+      );
+
+      expect(text).toContain(`- narration (${shape}): `);
+    },
+  );
 });

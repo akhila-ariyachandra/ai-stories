@@ -8,7 +8,7 @@ const summarySchema = z.object({
   summary: z
     .string()
     .describe(
-      "Updated summary of the whole story so far, in past tense. Keep important facts, names, promises, items and unresolved threads.",
+      "Updated summary of the whole story so far, in third person, past tense, naming the player character. Keep important facts, names, promises, items and unresolved threads.",
     ),
   characters: z
     .array(
@@ -41,7 +41,7 @@ export const summarize = async (
   const transcript = turns
     .map(
       (turn) =>
-        `Turn ${String(turn.turnNumber)}\nPlayer: ${turn.playerAction}\nStory: ${turn.outcome}\n${turn.scriptedText}`,
+        `Turn ${String(turn.turnNumber)}\nPlayer: ${turn.playerAction}\nNarration: ${turn.outcome}\n${turn.scriptedText}`,
     )
     .join("\n\n");
 
@@ -50,7 +50,7 @@ export const summarize = async (
     output: Output.object({ schema: summarySchema }),
     temperature: 0.3,
     instructions: [
-      "You maintain the long-term memory of an interactive story. Merge the new turns into the existing summary. Be concise but never drop facts that might matter later.",
+      'You maintain the long-term memory of an interactive story. Merge the new turns into the existing summary. Be concise but never drop facts that might matter later. The narration addresses the player character as "you"; write the summary in third person, past tense, calling the player character by name.',
       state.world.summaryInstructions,
     ]
       .filter(Boolean)

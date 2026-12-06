@@ -535,7 +535,7 @@ test("the confirmation counts a single deleted turn", async () => {
   ).toBeTruthy();
 });
 
-test("an agent can act, follow a suggestion, direct the story and regenerate", async () => {
+test("an agent can act, follow a suggested action, direct the story and regenerate", async () => {
   const turn = vi.fn(() => Promise.resolve(game));
   const setTracked = vi.fn(() => Promise.resolve(game));
 
@@ -587,6 +587,13 @@ test("an agent can act, follow a suggestion, direct the story and regenerate", a
   });
 
   expect(suggested.ok, suggested.error?.message).toBe(true);
+  expect(screen.getByRole("textbox", { name: "Your action" })).toHaveProperty(
+    "value",
+    "Swim out to sea",
+  );
+  expect(turn).toHaveBeenCalledTimes(1);
+
+  await pressed("Act");
   await waitFor(() => {
     expect(turn).toHaveBeenLastCalledWith({
       gameId: "game-1",
@@ -639,6 +646,71 @@ test("an agent can act, follow a suggestion, direct the story and regenerate", a
       loadFromTurn: 1,
     });
   });
+});
+
+test("pressing a suggested action fills the action box without taking a turn, and Enter sends it with the storyteller direction", async () => {
+  const turn = vi.fn(() => Promise.resolve(game));
+
+  mockApi({ games: { turn } });
+  renderWithApp(<PlayView game={game} />);
+
+  const filled = await agent.act({
+    steps: [
+      { ref: "Storyteller mode", action: "setChecked", args: [true] },
+      {
+        ref: "Storyteller direction",
+        action: "setValue",
+        args: ["A storm hits"],
+      },
+      { ref: "Your action", action: "setValue", args: ["Build a raft"] },
+      { ref: "Climb the cliff", action: "press" },
+    ],
+  });
+
+  expect(filled.ok, filled.error?.message).toBe(true);
+
+  const box = screen.getByRole<HTMLTextAreaElement>("textbox", {
+    name: "Your action",
+  });
+
+  expect(box.value).toBe("Climb the cliff");
+  expect(document.activeElement).toBe(box);
+  expect(box.selectionStart).toBe("Climb the cliff".length);
+  expect(box.selectionEnd).toBe("Climb the cliff".length);
+  expect(
+    screen.getByRole("textbox", { name: "Storyteller direction" }),
+  ).toHaveProperty("value", "A storm hits");
+  expect(turn).not.toHaveBeenCalled();
+
+  fireEvent.keyDown(box, { key: "Enter" });
+  await waitFor(() => {
+    expect(turn).toHaveBeenCalledWith({
+      gameId: "game-1",
+      action: "Climb the cliff",
+      guidance: "A storm hits",
+    });
+  });
+});
+
+test("suggested actions can't be pressed while a turn is being written", async () => {
+  const turn = vi.fn(() => new Promise<GameDetail>(() => undefined));
+
+  mockApi({ games: { turn } });
+  renderWithApp(<PlayView game={game} />);
+
+  const box = screen.getByRole<HTMLTextAreaElement>("textbox", {
+    name: "Your action",
+  });
+
+  fireEvent.input(box, { target: { value: "Build a raft" } });
+  fireEvent.keyDown(box, { key: "Enter" });
+  await screen.findByText("The storyteller is thinking…");
+
+  const suggestion = control("Climb the cliff");
+
+  expect(!suggestion || suggestion.disabled).toBe(true);
+  expect(box.value).toBe("Build a raft");
+  expect(turn).toHaveBeenCalledTimes(1);
 });
 
 test("on turn 1, regenerating plays turn 1 again from the start", async () => {
@@ -760,7 +832,10 @@ test("taking a turn streams the story on the new turn's page, then shows it as t
   await screen.findByText("Turn 2 of 2");
 
   const acting = agent.act({
-    steps: [{ ref: "Climb the cliff", action: "press" }],
+    steps: [
+      { ref: "Your action", action: "setValue", args: ["Climb the cliff"] },
+      { ref: "Act", action: "press" },
+    ],
   });
 
   await screen.findByText("Turn 3 of 3");

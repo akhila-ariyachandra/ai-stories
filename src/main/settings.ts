@@ -12,10 +12,16 @@ export const getSettings = (): Settings => {
     .where(eq(settings.key, KEY))
     .get();
 
-  return {
-    ...DEFAULT_SETTINGS,
-    ...(row?.value as Partial<Settings> | undefined),
-  };
+  const saved = (row?.value ?? {}) as Partial<Settings>;
+
+  // Only known settings are read, so ones that were removed (such as the old
+  // reply limit) are ignored.
+  return Object.fromEntries(
+    Object.entries(DEFAULT_SETTINGS).map(([key, fallback]) => [
+      key,
+      saved[key as keyof Settings] ?? fallback,
+    ]),
+  ) as Settings;
 };
 
 export const updateSettings = (value: Settings): Settings => {

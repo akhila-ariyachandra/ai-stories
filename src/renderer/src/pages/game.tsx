@@ -15,7 +15,7 @@ import {
   NumberInputControl,
   NumberInputGroup,
 } from "@ui-sdk/react/number-input";
-import { Textarea } from "@ui-sdk/react/textarea";
+import { createInputController, Textarea } from "@ui-sdk/react/textarea";
 import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -400,6 +400,7 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
   const { viewedTurn, followCurrentTurn, goToTurn } = useViewedTurn(game);
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const [actionBox] = useState(createInputController);
 
   useEffect(
     () =>
@@ -487,6 +488,12 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
         .mutateAsync({ action: value.trim(), guidance })
         .catch(() => undefined);
     }
+  };
+
+  /** Puts a suggested action in the action box, ready to edit or send */
+  const fillAction = (option: string) => {
+    actionBox.setValue(option);
+    actionBox.focus();
   };
 
   const loadFromViewed = () => {
@@ -660,7 +667,10 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
                     <Button
                       key={option}
                       className="h-auto justify-start py-1.5 text-left whitespace-normal"
-                      onClick={() => submit(option)}
+                      disabled={busy}
+                      onClick={() => {
+                        fillAction(option);
+                      }}
                     >
                       {option}
                     </Button>
@@ -671,6 +681,7 @@ export const PlayView = ({ game }: { game: GameDetail }) => {
                 <Field className="flex-1">
                   <FieldLabel className="sr-only">Your action</FieldLabel>
                   <Textarea
+                    controller={actionBox}
                     autoResize
                     className="max-h-48"
                     placeholder="What do you do? (Enter to act, Shift+Enter for a new line)"
