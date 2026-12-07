@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The test configuration turns the on-disk module cache off for every test project, with a one-line comment giving the reason
 - [x] The whole suite passes at least ten runs in a row with no file failing to load. Record the count under `## Comments`

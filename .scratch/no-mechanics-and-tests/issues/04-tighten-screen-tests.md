@@ -11,7 +11,7 @@ If a stricter test exposes a real bug, mark it as expected to fail with a one-li
 
 **Blocked by:** 02 (Turn off Vitest's on-disk module cache)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] Every screen test file has been reviewed and tightened
 - [x] No behaviour that was covered before has lost coverage. Record the test counts before and after under `## Comments`

@@ -1,6 +1,6 @@
 # No game mechanics in the story, and steadier tests
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 

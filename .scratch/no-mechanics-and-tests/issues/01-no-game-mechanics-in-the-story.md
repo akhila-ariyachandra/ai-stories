@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [x] The Narration rules include the no-mechanics rule, ahead of the world's Author style and instructions
 - [x] The Suggested actions' description says they never name Skills as stats or mention levels or numbers
