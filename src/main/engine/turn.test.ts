@@ -8,13 +8,14 @@ import {
   promptText,
   usage,
 } from "../test-model";
+import {
+  buildWrapUpSchema,
+  describeResponseFormat,
+  judgeSchema,
+} from "./prompt";
 import { makeItem, makeState, makeTrigger } from "./test-state";
 import { playTurn } from "./turn";
 
-/**
- * The storyteller, replaced by the AI SDK's mock model. Each request gets the
- * next scripted reply, and every request is recorded in order.
- */
 const storyteller = vi.hoisted(() => ({
   replies: [] as (string | Error)[],
   requests: [] as ModelRequest[],
@@ -45,11 +46,13 @@ vi.mock("../llm", () => ({
           warnings: [],
         }),
       doStream: (options) => {
-        // Streamed a line at a time, as the model writes it
         const lines = nextReply(options).split(/(?<=\n)/);
 
         return Promise.resolve({
+          // No delays, so the stream never waits on a real timer
           stream: simulateReadableStream({
+            initialDelayInMs: null,
+            chunkDelayInMs: null,
             chunks: [
               { type: "stream-start" as const, warnings: [] },
               { type: "text-start" as const, id: "text" },
@@ -71,7 +74,6 @@ const judgement = {
   evaluation: "Marta knows something. SUCCESS",
   whereWhen: "The Gull tavern, night",
 };
-/** The narration as the model writes it, label, stray spaces and all */
 const narration = [
   "Narration: You lean on the bar and ask Marta about your brother.",
   "",
@@ -79,7 +81,6 @@ const narration = [
   '"Where to?" she asks herself, then answers: "The lighthouse."',
   "",
 ].join("\n");
-/** The narration as saved: one paragraph per line, a blank line between */
 const expectedNarration =
   "You lean on the bar and ask Marta about your brother.\n\n" +
   '"Well," she says, wiping a glass, "he left at dawn."\n\n' +
@@ -101,7 +102,6 @@ const takeTurn = (overrides: Partial<Parameters<typeof playTurn>[0]> = {}) =>
     ...overrides,
   });
 
-/** What kind of reply a request asks for: the fields of a JSON reply, or text */
 const replyFormat = ({ responseFormat }: ModelRequest) =>
   responseFormat?.type === "json"
     ? Object.keys(
@@ -146,17 +146,21 @@ describe("playTurn", () => {
 
     expect(narrate).toMatch(/write only the story/i);
     expect(narrate).toMatch(/no headings, labels/i);
-    expect(narrate).not.toContain("Response format");
   });
 
-  it("describes only each structured request's own reply format", async () => {
+  it("describes only each structured request's own reply format, and none for the narration", async () => {
     await takeTurn();
-    const [judge, , wrap] = storyteller.requests.map(promptText);
+    const [judge, narrate, wrap] = storyteller.requests.map(promptText);
+    const judgeFormat = describeResponseFormat(judgeSchema);
+    const wrapUpFormat = describeResponseFormat(
+      buildWrapUpSchema(makeState(), []),
+    );
 
-    expect(judge).toContain("- evaluation: ");
-    expect(judge).not.toContain("- options");
-    expect(wrap).toContain("- options (list of 3 strings): ");
-    expect(wrap).not.toContain("- evaluation: ");
+    expect(judge).toContain(judgeFormat);
+    expect(judge).not.toContain(wrapUpFormat);
+    expect(narrate).not.toContain("## Response format");
+    expect(wrap).toContain(wrapUpFormat);
+    expect(wrap).not.toContain(judgeFormat);
   });
 
   it("gives all three requests the same instructions and history, at the temperature setting", async () => {
@@ -187,13 +191,17 @@ describe("playTurn", () => {
 
     await takeTurn({ onProgress: (update) => progress.push(update) });
 
+    const outcomes = progress
+      .slice(1)
+      .map(({ outcome }) => outcome)
+      .filter((outcome, index, all) => outcome !== all[index - 1]);
+
     expect(progress[0]).toEqual(judgement);
-    expect(progress.map((update) => update.outcome)).toEqual(
-      expect.arrayContaining([
-        "You lean on the bar and ask Marta about your brother.",
-        'You lean on the bar and ask Marta about your brother.\n\n"Well," she says, wiping a glass, "he left at dawn."',
-      ]),
-    );
+    expect(outcomes).toEqual([
+      "You lean on the bar and ask Marta about your brother.",
+      'You lean on the bar and ask Marta about your brother.\n\n"Well," she says, wiping a glass, "he left at dawn."',
+      expectedNarration,
+    ]);
     expect(progress.at(-2)).toEqual({
       ...judgement,
       outcome: expectedNarration,
@@ -215,21 +223,24 @@ describe("playTurn", () => {
       { ...judgement, outcome: expectedNarration, finishing: true },
     ]);
     expect(progress.at(-1)?.finishing).toBe(true);
-    // Reported before the wrap-up request is answered
     expect(requestsSoFar.at(-1)).toBe(2);
   });
 
-  it("returns the turn with its narration, suggested actions and secret notes", async () => {
-    const { turn } = await takeTurn();
+  it("returns the turn with its narration, speech kept whole, suggested actions and secret notes", async () => {
+    const { turn } = await takeTurn({ guidance: "Make Marta nervous." });
 
-    expect(turn).toMatchObject({
+    expect(turn).toEqual({
       turnNumber: 2,
       playerAction: "Ask Marta about my brother.",
+      guidance: "Make Marta nervous.",
       evaluation: judgement.evaluation,
       whereWhen: judgement.whereWhen,
       outcome: expectedNarration,
       secretInfo: wrapUp.secretInfo,
+      scriptedText: "",
       options: wrapUp.options,
+      trackedChanges: [],
+      firedTriggers: [],
     });
   });
 
@@ -265,7 +276,7 @@ describe("playTurn", () => {
       await takeTurn({ onProgress: (update) => progress.push(update) });
 
       for (const update of progress) {
-        expect(update.outcome ?? "").not.toMatch(/thoughts|keeper/i);
+        expect(expectedNarration.startsWith(update.outcome ?? "")).toBe(true);
       }
     });
 
@@ -283,17 +294,6 @@ describe("playTurn", () => {
       await expect(takeTurn()).rejects.toThrow("The model wrote no narration");
       expect(storyteller.requests).toHaveLength(2);
     });
-  });
-
-  it("keeps speech in the narration whole, opening and closing quotes and all", async () => {
-    const { turn } = await takeTurn();
-
-    expect(turn.outcome).toContain(
-      '"Well," she says, wiping a glass, "he left at dawn."',
-    );
-    expect(turn.outcome).toContain(
-      '"Where to?" she asks herself, then answers: "The lighthouse."',
-    );
   });
 
   it("applies the wrap-up's tracked changes, events and victory", async () => {
@@ -332,9 +332,11 @@ describe("playTurn", () => {
     expect(result.turn.trackedChanges).toEqual([
       { name: "Gold", from: "10", to: "8" },
     ]);
+    expect(result.state.tracked).toEqual({ gold: "8" });
     expect(result.turn.firedTriggers).toEqual(["Marta lies"]);
+    expect(result.state.firedTriggers).toEqual({ lie: 1 });
     expect(result.state.status).toBe("victory");
-    expect(result.turn.scriptedText).toContain("You found him.");
+    expect(result.turn.scriptedText).toBe("You found him.");
   });
 
   it("reports defeat from the wrap-up", async () => {

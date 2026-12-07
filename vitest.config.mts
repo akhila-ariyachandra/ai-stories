@@ -12,6 +12,8 @@ export default defineConfig({
     },
   },
   test: {
+    // Shared on-disk cache writes can fail on Windows when two Vitest processes run at once
+    fsModuleCache: false,
     projects: [
       {
         test: {

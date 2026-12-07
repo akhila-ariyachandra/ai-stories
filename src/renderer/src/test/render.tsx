@@ -1,6 +1,7 @@
 import type { Api } from "@shared/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
+import type { createAgent } from "@ui-sdk/react/agent";
 import type { ReactNode } from "react";
 import { vi } from "vitest";
 import { ConfirmHost } from "../components/ui";
@@ -65,3 +66,9 @@ export const renderWithApp = (ui: ReactNode) => {
     </QueryClientProvider>,
   );
 };
+
+export const controlNames = (agent: ReturnType<typeof createAgent>) =>
+  agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more")
+    .map((entry) => entry.label);

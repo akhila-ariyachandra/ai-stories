@@ -5,10 +5,13 @@ const story = (text: string) => splitNarration(text).narration;
 
 describe("splitNarration", () => {
   describe("the story", () => {
-    it("splits at line breaks and joins the paragraphs with a blank line", () => {
-      expect(story("You wake.\nThe lamp is out.\r\nSomething knocks.")).toBe(
-        "You wake.\n\nThe lamp is out.\n\nSomething knocks.",
-      );
+    it("splits at line breaks and joins the paragraphs with a blank line, hiding nothing", () => {
+      expect(
+        splitNarration("You wake.\nThe lamp is out.\r\nSomething knocks."),
+      ).toEqual({
+        narration: "You wake.\n\nThe lamp is out.\n\nSomething knocks.",
+        secretNotes: "",
+      });
     });
 
     it("trims each paragraph and drops empty ones", () => {
@@ -17,12 +20,23 @@ describe("splitNarration", () => {
       );
     });
 
-    it('removes a leading "Narration:" label', () => {
-      expect(story("Narration: You wake.\nThe lamp is out.")).toBe(
+    it.each([
+      [
+        "Narration: You wake.\nThe lamp is out.",
         "You wake.\n\nThe lamp is out.",
-      );
-      expect(story("narration:\n\nYou wake.")).toBe("You wake.");
-    });
+      ],
+      ["narration:\n\nYou wake.", "You wake."],
+      ["## Narration:\nYou wake.", "You wake."],
+      ["**Narration:** You wake.", "You wake."],
+    ])(
+      'removes a leading "Narration:" label, plain, as a heading or in bold: %j',
+      (text, expected) => {
+        expect(splitNarration(text)).toEqual({
+          narration: expected,
+          secretNotes: "",
+        });
+      },
+    );
 
     it("removes a leading markdown heading", () => {
       expect(story("## Narration\n\nYou wake.\nThe lamp is out.")).toBe(
@@ -44,6 +58,10 @@ describe("splitNarration", () => {
     it("turns text still being written into the narration so far", () => {
       expect(story("")).toBe("");
       expect(story("You wake.\n\nThe la")).toBe("You wake.\n\nThe la");
+    });
+
+    it("treats text as finished unless told it is still being written", () => {
+      expect(story("You wake.\nSecret no")).toBe("You wake.\n\nSecret no");
     });
   });
 
@@ -99,7 +117,10 @@ describe("splitNarration", () => {
     "Marta turns, eyes narrowed:\nShe waits.",
     "Plans:\nThere are none.",
   ])("keeps a plain line ending in a colon as story: %j", (text) => {
-    expect(splitNarration(`You wake.\n${text}`).secretNotes).toBe("");
+    expect(splitNarration(`You wake.\n${text}`)).toEqual({
+      narration: ["You wake.", ...text.split("\n")].join("\n\n"),
+      secretNotes: "",
+    });
   });
 
   it.each(["**Plans:**", "**Plans**:", "## Plans:", "### **Plans:**"])(
@@ -113,9 +134,10 @@ describe("splitNarration", () => {
   );
 
   it("keeps an unknown bold label with text after it as story", () => {
-    expect(
-      splitNarration("You wake.\n**Plans:** Raid the inn.").secretNotes,
-    ).toBe("");
+    expect(splitNarration("You wake.\n**Plans:** Raid the inn.")).toEqual({
+      narration: "You wake.\n\n**Plans:** Raid the inn.",
+      secretNotes: "",
+    });
   });
 
   it("leaves no story when the text is only a section", () => {
@@ -135,11 +157,6 @@ describe("splitNarration", () => {
       narration: "",
       secretNotes: "## Plans:\nRaid the inn.",
     });
-  });
-
-  it('removes a leading "Narration:" label written as a heading or in bold', () => {
-    expect(story("## Narration:\nYou wake.")).toBe("You wake.");
-    expect(story("**Narration:** You wake.")).toBe("You wake.");
   });
 
   it.each(["**Character thoughts:", "Secret notes: Mar", "OOC:"])(
@@ -179,10 +196,6 @@ describe("splitNarration", () => {
 
     it("shows a finished line that only looked like a label start", () => {
       expect(streamed("You wake.\nSecret\n")).toBe("You wake.\n\nSecret");
-    });
-
-    it("treats finished text as complete", () => {
-      expect(story("You wake.\nSecret no")).toBe("You wake.\n\nSecret no");
     });
   });
 
@@ -274,13 +287,6 @@ describe("splitNarration", () => {
 
     it("shows an unfinished start once the narration ends", () => {
       expect(story("You wake.\nWhat do you")).toBe("You wake.\n\nWhat do you");
-    });
-  });
-
-  it("hides nothing when there is no section", () => {
-    expect(splitNarration("You wake.\nThe lamp is out.")).toEqual({
-      narration: "You wake.\n\nThe lamp is out.",
-      secretNotes: "",
     });
   });
 });

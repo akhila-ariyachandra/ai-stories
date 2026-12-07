@@ -3,8 +3,11 @@ import { emptyWorld } from "@shared/world";
 import { expect, test } from "vitest";
 import { turnPage } from "./turn-page";
 
+// One world for every state, so states with the same values are equal
+const world = emptyWorld();
+
 const stateWith = (hp: string): GameState => ({
-  world: emptyWorld(),
+  world,
   player: { characterId: "ann", name: "Ann", description: "", skills: [] },
   npcs: [],
   tracked: { hp },
@@ -35,7 +38,12 @@ const turnWith = (turnNumber: number, hp: string): TurnRecord => ({
   createdAt: 0,
 });
 
-/** Three turns, with health 15 at the start and 12, 10 and 6 after each turn */
+const [turn1, turn2, turn3] = [
+  turnWith(1, "12"),
+  turnWith(2, "10"),
+  turnWith(3, "6"),
+];
+
 const game: GameDetail = {
   id: "game-1",
   worldId: null,
@@ -50,61 +58,64 @@ const game: GameDetail = {
   updatedAt: 0,
   initialState: stateWith("15"),
   state: stateWith("6"),
-  turns: [turnWith(1, "12"), turnWith(2, "10"), turnWith(3, "6")],
+  turns: [turn1, turn2, turn3],
 };
 
-const summarise = (page: ReturnType<typeof turnPage>) => ({
-  turnNumber: page.turnNumber,
-  turnTotal: page.turnTotal,
-  outcome: page.turn?.outcome,
-  isCurrentTurn: page.isCurrentTurn,
-  hp: page.sidebarState.tracked.hp,
-});
-
 test("the current turn's page is the current turn, with the state after it", () => {
-  expect(summarise(turnPage(game, 3, null))).toEqual({
+  expect(turnPage(game, 3, null)).toEqual({
     turnNumber: 3,
     turnTotal: 3,
-    outcome: "Outcome 3",
+    turn: turn3,
     isCurrentTurn: true,
-    hp: "6",
+    sidebarState: stateWith("6"),
   });
 });
 
 test("an earlier turn's page shows that turn, with the state after it", () => {
-  expect(summarise(turnPage(game, 1, null))).toEqual({
+  expect(turnPage(game, 1, null)).toEqual({
     turnNumber: 1,
     turnTotal: 3,
-    outcome: "Outcome 1",
+    turn: turn1,
     isCurrentTurn: false,
-    hp: "12",
+    sidebarState: stateWith("12"),
   });
 });
 
 test("before turn 1, the page is the current turn with the starting state", () => {
   const fresh = { ...game, turnCount: 0, state: game.initialState, turns: [] };
 
-  expect(summarise(turnPage(fresh, 0, null))).toEqual({
+  expect(turnPage(fresh, 0, null)).toEqual({
     turnNumber: 0,
     turnTotal: 0,
-    outcome: undefined,
+    turn: undefined,
     isCurrentTurn: true,
-    hp: "15",
+    sidebarState: stateWith("15"),
   });
 });
 
 test("a new turn being written gets its own page, with the current state", () => {
-  expect(summarise(turnPage(game, 1, 4))).toEqual({
+  expect(turnPage(game, 1, 4)).toEqual({
     turnNumber: 4,
     turnTotal: 4,
-    outcome: undefined,
+    turn: undefined,
     isCurrentTurn: false,
-    hp: "6",
+    sidebarState: stateWith("6"),
   });
 });
 
 test("a regenerated turn being written shows the state of the turn before it", () => {
-  expect(summarise(turnPage(game, 3, 3)).hp).toBe("10");
-  expect(summarise(turnPage(game, 3, 1)).hp).toBe("15");
-  expect(turnPage(game, 3, 1).turnTotal).toBe(1);
+  expect(turnPage(game, 3, 3)).toEqual({
+    turnNumber: 3,
+    turnTotal: 3,
+    turn: undefined,
+    isCurrentTurn: false,
+    sidebarState: stateWith("10"),
+  });
+  expect(turnPage(game, 3, 1)).toEqual({
+    turnNumber: 1,
+    turnTotal: 1,
+    turn: undefined,
+    isCurrentTurn: false,
+    sidebarState: stateWith("15"),
+  });
 });

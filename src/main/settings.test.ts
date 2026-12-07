@@ -10,24 +10,28 @@ beforeEach(() => {
   setDb(openDatabase(":memory:", migrationsFolder));
 });
 
-test("there is no reply limit when nothing is saved", () => {
-  expect(getSettings()).not.toHaveProperty("maxOutputTokens");
+test("the defaults, with no reply limit, are used when nothing is saved", () => {
+  expect(getSettings()).toEqual(DEFAULT_SETTINGS);
+  expect(DEFAULT_SETTINGS).not.toHaveProperty("maxOutputTokens");
 });
 
 test("a reply limit saved before is ignored", () => {
   const saved = { ...DEFAULT_SETTINGS, maxOutputTokens: 2048 } as Settings;
-  updateSettings(saved);
 
-  expect(getSettings()).not.toHaveProperty("maxOutputTokens");
+  expect(updateSettings(saved)).toEqual(DEFAULT_SETTINGS);
+  expect(getSettings()).toEqual(DEFAULT_SETTINGS);
 });
 
-test("saved settings are kept", () => {
-  updateSettings({
+test("saved settings are kept, and saving again replaces them", () => {
+  updateSettings({ ...DEFAULT_SETTINGS, temperature: 0.2 });
+
+  const saved = updateSettings({
     ...DEFAULT_SETTINGS,
     model: "cydonia-24b-v4.3",
     temperature: 1,
   });
 
+  expect(saved).toEqual(getSettings());
   expect(getSettings()).toEqual({
     ...DEFAULT_SETTINGS,
     model: "cydonia-24b-v4.3",

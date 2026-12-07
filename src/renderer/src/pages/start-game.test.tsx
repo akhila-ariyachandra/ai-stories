@@ -3,7 +3,7 @@ import { emptyCharacter, emptyWorld, type World } from "@shared/world";
 import { screen, waitFor } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { expect, test, vi } from "vitest";
-import { mockApi, renderWithApp } from "../test/render";
+import { controlNames, mockApi, renderWithApp } from "../test/render";
 import { CharacterSelect } from "./start-game";
 
 const agent = createAgent();
@@ -23,6 +23,12 @@ test("an agent can accept warnings, pick a character and begin", async () => {
   mockApi({ games: { start } });
   renderWithApp(<CharacterSelect worldId="world-1" world={world} />);
 
+  expect(document.body).toContain(
+    screen.getByRole("heading", { name: "Content warnings" }),
+  );
+  expect(document.body).toContain(screen.getByText("Violence"));
+  expect(screen.queryByRole("radiogroup")).toBeNull();
+
   const warnings = await agent.act({
     steps: [{ ref: "I understand, continue", action: "press" }],
   });
@@ -30,27 +36,12 @@ test("an agent can accept warnings, pick a character and begin", async () => {
   expect(warnings.ok, warnings.error?.message).toBe(true);
   await screen.findByRole("radiogroup", { name: "Choose your character" });
 
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more");
-
-  for (const entry of components) {
-    expect(
-      entry.label,
-      `${entry.component} ${entry.ref} has no name`,
-    ).toBeTruthy();
-  }
-
-  const labels = components.map((entry) => entry.label);
-
-  for (const label of [
+  expect(controlNames(agent)).toEqual([
     "Choose your character",
     "Character name",
     "Character description",
     "Start playthrough",
-  ]) {
-    expect(labels, `${label} is missing from the snapshot`).toContain(label);
-  }
+  ]);
 
   const pick = await agent.act({
     steps: [{ ref: "Choose your character", action: "setValue", args: ["bo"] }],
@@ -59,9 +50,15 @@ test("an agent can accept warnings, pick a character and begin", async () => {
   expect(pick.ok, pick.error?.message).toBe(true);
   await waitFor(() => {
     expect(
-      screen.getByLabelText<HTMLInputElement>("Character name").value,
+      screen.getByRole<HTMLInputElement>("textbox", { name: "Character name" })
+        .value,
     ).toBe("Bo");
   });
+  expect(
+    screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Character description",
+    }).value,
+  ).toBe("A smuggler");
 
   const begin = await agent.act({
     steps: [
@@ -72,7 +69,7 @@ test("an agent can accept warnings, pick a character and begin", async () => {
 
   expect(begin.ok, begin.error?.message).toBe(true);
   await waitFor(() => {
-    expect(start).toHaveBeenCalledWith({
+    expect(start).toHaveBeenCalledExactlyOnceWith({
       worldId: "world-1",
       characterId: "bo",
       name: "Captain Bo",

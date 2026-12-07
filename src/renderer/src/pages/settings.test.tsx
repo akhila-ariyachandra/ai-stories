@@ -2,7 +2,7 @@ import { DEFAULT_SETTINGS, type Settings } from "@shared/game";
 import { screen, waitFor } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { expect, test, vi } from "vitest";
-import { mockApi, renderWithApp } from "../test/render";
+import { controlNames, mockApi, renderWithApp } from "../test/render";
 import { SettingsPage } from "./settings";
 
 const agent = createAgent();
@@ -19,23 +19,10 @@ test("an agent can find and change every setting", async () => {
     },
   });
   renderWithApp(<SettingsPage />);
-  await screen.findByText("LM Studio");
+  expect(document.body).toContain(await screen.findByText("LM Studio"));
   await screen.findByRole("combobox", { name: "Story model" });
 
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more");
-
-  for (const entry of components) {
-    expect(
-      entry.label,
-      `${entry.component} ${entry.ref} has no name`,
-    ).toBeTruthy();
-  }
-
-  const labels = components.map((entry) => entry.label);
-
-  for (const label of [
+  expect(controlNames(agent)).toEqual([
     "Server URL",
     "Refresh models",
     "Story model",
@@ -44,11 +31,7 @@ test("an agent can find and change every setting", async () => {
     "Recent turns kept verbatim",
     "Summarize every N turns",
     "Save settings",
-  ]) {
-    expect(labels, `${label} is missing from the snapshot`).toContain(label);
-  }
-
-  expect(labels).not.toContain("Max output tokens per turn");
+  ]);
 
   const result = await agent.act({
     steps: [
@@ -63,7 +46,7 @@ test("an agent can find and change every setting", async () => {
 
   expect(result.ok, result.error?.message).toBe(true);
   await waitFor(() => {
-    expect(update).toHaveBeenCalledWith({
+    expect(update).toHaveBeenCalledExactlyOnceWith({
       ...DEFAULT_SETTINGS,
       model: "cydonia-24b-v4.3",
       utilityModel: "fallen-gemma3-4b",

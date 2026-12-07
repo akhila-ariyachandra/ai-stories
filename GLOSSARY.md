@@ -62,6 +62,10 @@ _Avoid_: Summary, background
 A person a world offers for the player to choose to play as, each a different way into the same story.
 _Avoid_: Hero, protagonist, avatar, playable character
 
+**Skill**:
+A Character's ability with a level from 0 to 5, which the storyteller weighs when judging the player's actions and which the player never sees as a number in the story.
+_Avoid_: Stat, attribute, ability score
+
 **NPC**:
 A person in a world whom the storyteller plays and the player meets, never one the player can play as.
 _Avoid_: Non-player character, side character, Character
