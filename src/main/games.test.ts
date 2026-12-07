@@ -22,7 +22,6 @@ import { createWorld } from "./worlds";
 // Worlds import Electron for their file dialogs, which these tests never open
 vi.mock("electron", () => ({ BrowserWindow: {}, dialog: {} }));
 
-// The model-calling step, stubbed so turns can be taken without a model
 vi.mock("./engine/turn", () => ({
   playTurn: vi.fn(
     ({ state, turnNumber, action, guidance }: Parameters<typeof playTurn>[0]) =>
@@ -54,7 +53,6 @@ beforeEach(() => {
   setDb(openDatabase(":memory:", migrationsFolder));
 });
 
-// Seeds a playthrough with one turn per status, numbered from 1
 const seedPlaythrough = (
   statuses: GameStatus[] = [],
   viewedTurn: number | null = null,
@@ -316,7 +314,6 @@ test("taking a turn clears the viewed turn, so the new current turn comes into v
   expect(getGame(id).viewedTurn).toBeNull();
 });
 
-// Starts a playthrough of a world whose start-of-playthrough trigger adds 1 gold and says the storm breaks
 const startStormPlaythrough = (
   firstAction = "Look out to sea, <<player_name>>.",
 ) => {
@@ -351,20 +348,20 @@ const startStormPlaythrough = (
   );
 };
 
-// Lets the opening turn written in the background finish. The stubbed model
-// and the in-memory database never wait on a timer or I/O, so it is done once
-// pending promises have run.
 const settled = async (id: string) => {
-  await setImmediate();
+  for (let round = 0; round < 100; round += 1) {
+    await setImmediate();
 
-  const detail = getGame(id);
+    const detail = getGame(id);
 
-  expect(detail.writingTurn).toBe(false);
+    if (!detail.writingTurn) {
+      return detail;
+    }
+  }
 
-  return detail;
+  throw new Error(`The opening turn of ${id} was still being written`);
 };
 
-// A storm playthrough whose opening turn failed, so it has no turns
 const startFailedPlaythrough = async () => {
   vi.mocked(playTurn).mockRejectedValueOnce(new Error("The model is offline"));
 

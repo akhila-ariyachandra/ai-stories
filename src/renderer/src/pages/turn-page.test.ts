@@ -44,7 +44,6 @@ const [turn1, turn2, turn3] = [
   turnWith(3, "6"),
 ];
 
-// Three turns, with health 15 at the start and 12, 10 and 6 after each turn
 const game: GameDetail = {
   id: "game-1",
   worldId: null,

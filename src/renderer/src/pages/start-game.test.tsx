@@ -3,7 +3,7 @@ import { emptyCharacter, emptyWorld, type World } from "@shared/world";
 import { screen, waitFor } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { expect, test, vi } from "vitest";
-import { mockApi, renderWithApp } from "../test/render";
+import { controlNames, mockApi, renderWithApp } from "../test/render";
 import { CharacterSelect } from "./start-game";
 
 const agent = createAgent();
@@ -23,8 +23,10 @@ test("an agent can accept warnings, pick a character and begin", async () => {
   mockApi({ games: { start } });
   renderWithApp(<CharacterSelect worldId="world-1" world={world} />);
 
-  screen.getByRole("heading", { name: "Content warnings" });
-  screen.getByText("Violence");
+  expect(document.body).toContain(
+    screen.getByRole("heading", { name: "Content warnings" }),
+  );
+  expect(document.body).toContain(screen.getByText("Violence"));
   expect(screen.queryByRole("radiogroup")).toBeNull();
 
   const warnings = await agent.act({
@@ -34,12 +36,7 @@ test("an agent can accept warnings, pick a character and begin", async () => {
   expect(warnings.ok, warnings.error?.message).toBe(true);
   await screen.findByRole("radiogroup", { name: "Choose your character" });
 
-  expect(
-    agent
-      .snapshot()
-      .filter((entry) => !entry.offPage && entry.component !== "more")
-      .map((entry) => entry.label),
-  ).toEqual([
+  expect(controlNames(agent)).toEqual([
     "Choose your character",
     "Character name",
     "Character description",

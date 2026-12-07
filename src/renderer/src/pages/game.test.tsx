@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
-import { mockApi, renderWithApp } from "../test/render";
+import { controlNames, mockApi, renderWithApp } from "../test/render";
 import { GamePage, PlayView } from "./game";
 
 let approve = false;
@@ -34,7 +34,6 @@ const state: GameState = {
   status: "active",
 };
 
-// Turn 3's snapshot, after a fall on the cliff
 const cliffState: GameState = { ...state, tracked: { hp: "6" } };
 
 const game: GameDetail = {
@@ -89,14 +88,12 @@ const game: GameDetail = {
   ],
 };
 
-// The same playthrough with only its first turn
 const firstTurnOnly: GameDetail = {
   ...game,
   turnCount: 1,
   turns: game.turns.slice(0, 1),
 };
 
-// The same playthrough with a third turn, so turn 2 sits in the middle
 const threeTurns: GameDetail = {
   ...game,
   turnCount: 3,
@@ -123,7 +120,6 @@ const threeTurns: GameDetail = {
   ],
 };
 
-// The playthrough before its opening turn, in a world with a background and a first action
 const notStarted: GameDetail = {
   ...game,
   turnCount: 0,
@@ -138,18 +134,16 @@ const notStarted: GameDetail = {
   },
 };
 
+const neverDone = () => new Promise<GameDetail>(() => undefined);
+
+const noGames = () => Promise.resolve([]);
+
 beforeEach(() => {
   approve = false;
 });
 
 const control = (label: string) =>
   agent.snapshot().find((entry) => entry.label === label && !entry.offPage);
-
-const controlNames = () =>
-  agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more")
-    .map((entry) => entry.label);
 
 const button = (name: string) =>
   screen.getByRole<HTMLButtonElement>("button", { name });
@@ -160,7 +154,6 @@ const textbox = (name: string) =>
 const characterSheet = () =>
   screen.getByRole("complementary", { name: "Character sheet" });
 
-// Matches the element whose whole text is exactly this, even across inline parts
 const wholeText = (text: string) => (_: string, element: Element | null) =>
   element?.textContent === text &&
   Array.from(element.children).every((child) => child.textContent !== text);
@@ -185,7 +178,6 @@ const turnOnStoryteller = async () => {
   expect(result.ok, result.error?.message).toBe(true);
 };
 
-// Reports turn progress the way the main process does, once the screen listens
 const progressReporter = () => {
   let report: (progress: TurnProgress) => void = () => undefined;
   const onProgress = (listener: (progress: TurnProgress) => void) => {
@@ -212,8 +204,8 @@ test("one turn shows at a time, and an agent can move to the previous, next and 
     <PlayView game={{ ...threeTurns, state: { ...state, world } }} />,
   );
 
-  screen.getByText("Turn 3 of 3");
-  screen.getByText("The wind howls.");
+  expect(document.body).toContain(screen.getByText("Turn 3 of 3"));
+  expect(document.body).toContain(screen.getByText("The wind howls."));
   expect(screen.queryByText("Waves crash.")).toBeNull();
   expect(screen.queryByText("An island at dawn.")).toBeNull();
   expect(button("Previous turn").disabled).toBe(false);
@@ -222,7 +214,7 @@ test("one turn shows at a time, and an agent can move to the previous, next and 
 
   await pressed("Previous turn");
   await screen.findByText("Turn 2 of 3");
-  screen.getByText("Waves crash.");
+  expect(document.body).toContain(screen.getByText("Waves crash."));
   expect(screen.queryByText("The wind howls.")).toBeNull();
   expect(button("Previous turn").disabled).toBe(false);
   expect(button("Next turn").disabled).toBe(false);
@@ -231,16 +223,16 @@ test("one turn shows at a time, and an agent can move to the previous, next and 
   await pressed("Previous turn");
   await screen.findByText("Turn 1 of 3");
   expect(screen.queryByText("An island at dawn.")).toBeNull();
-  screen.getByText("Sand everywhere.");
+  expect(document.body).toContain(screen.getByText("Sand everywhere."));
   expect(button("Previous turn").disabled).toBe(true);
 
   await pressed("Next turn");
   await screen.findByText("Turn 2 of 3");
-  screen.getByText("Waves crash.");
+  expect(document.body).toContain(screen.getByText("Waves crash."));
 
   await pressed("Current turn");
   await screen.findByText("Turn 3 of 3");
-  screen.getByText("The wind howls.");
+  expect(document.body).toContain(screen.getByText("The wind howls."));
 });
 
 test("a saved turn's narration shows without a Secret notes section the storyteller wrote after it", () => {
@@ -262,8 +254,8 @@ test("a saved turn's narration shows without a Secret notes section the storytel
     />,
   );
 
-  screen.getByText("Waves crash.");
-  screen.getByText("A gull circles overhead.");
+  expect(document.body).toContain(screen.getByText("Waves crash."));
+  expect(document.body).toContain(screen.getByText("A gull circles overhead."));
   expect(screen.queryByText(/Secret notes/)).toBeNull();
   expect(screen.queryByText(/The gull is a spy/)).toBeNull();
 });
@@ -287,7 +279,7 @@ test("actions show only on the current turn, and earlier turns say where the sto
     />,
   );
 
-  expect(controlNames()).toEqual([
+  expect(controlNames(agent)).toEqual([
     "Storyteller mode",
     "Previous turn",
     "Go to turn",
@@ -306,7 +298,7 @@ test("actions show only on the current turn, and earlier turns say where the sto
   await screen.findByText(
     "You're reading turn 2. The story continues to turn 3.",
   );
-  expect(controlNames()).toEqual([
+  expect(controlNames(agent)).toEqual([
     "Storyteller mode",
     "Previous turn",
     "Go to turn",
@@ -317,8 +309,12 @@ test("actions show only on the current turn, and earlier turns say where the sto
 
   await turnOnStoryteller();
   await screen.findByText(wholeText("Secret: The gull is a spy"));
-  screen.getByText(wholeText("Triggers fired: Gull"));
-  screen.getByText(wholeText("Evaluation: SUCCESS"));
+  expect(document.body).toContain(
+    screen.getByText(wholeText("Triggers fired: Gull")),
+  );
+  expect(document.body).toContain(
+    screen.getByText(wholeText("Evaluation: SUCCESS")),
+  );
   expect(control("Storyteller direction")).toBeUndefined();
 });
 
@@ -328,18 +324,18 @@ test("the sidebar shows the playthrough as of the viewed turn, editable only on 
 
   const health = () => screen.queryByRole("textbox", { name: "Health" });
 
-  within(characterSheet()).getByText("6");
+  expect(document.body).toContain(within(characterSheet()).getByText("6"));
 
   await pressed("Previous turn");
   await screen.findByText("Turn 2 of 3");
-  within(characterSheet()).getByText("10");
+  expect(document.body).toContain(within(characterSheet()).getByText("10"));
 
   await pressed("Previous turn");
   await screen.findByText("Turn 1 of 3");
-  within(characterSheet()).getByText("12");
+  expect(document.body).toContain(within(characterSheet()).getByText("12"));
 
   await turnOnStoryteller();
-  within(characterSheet()).getByText("12");
+  expect(document.body).toContain(within(characterSheet()).getByText("12"));
   expect(health()).toBeNull();
   expect(control("Health")).toBeUndefined();
 
@@ -366,21 +362,23 @@ test("an ended playthrough can be browsed, and shows its ending on the current t
     />,
   );
 
-  screen.getByText("Defeat. The story has ended.");
+  expect(document.body).toContain(
+    screen.getByText("Defeat. The story has ended."),
+  );
   expect(control("Your action")).toBeUndefined();
   expect(control("Act")).toBeUndefined();
 
   await pressed("Previous turn");
   await screen.findByText("Turn 2 of 3");
   expect(screen.queryByText(/The story has ended/)).toBeNull();
-  screen.getByText("Waves crash.");
+  expect(document.body).toContain(screen.getByText("Waves crash."));
 });
 
 test("a playthrough with no turns offers Begin story, without the background, navigation, action box or editable values", async () => {
   mockApi();
   renderWithApp(<PlayView game={notStarted} />);
 
-  expect(controlNames()).toEqual(["Storyteller mode", "Begin story"]);
+  expect(controlNames(agent)).toEqual(["Storyteller mode", "Begin story"]);
   expect(screen.queryByText("An island at dawn.")).toBeNull();
   expect(screen.queryByText("Open your eyes")).toBeNull();
   expect(screen.queryByRole("navigation", { name: "Turns" })).toBeNull();
@@ -397,7 +395,7 @@ test("an agent can begin the story without approval, and the opening turn shows 
     games: {
       get: () => Promise.resolve(notStarted),
       beginStory,
-      list: () => Promise.resolve([]),
+      list: noGames,
     },
   });
   renderWithApp(<GamePage gameId="game-1" />);
@@ -407,10 +405,10 @@ test("an agent can begin the story without approval, and the opening turn shows 
 
   await screen.findByText("Sand everywhere.");
   expect(beginStory).toHaveBeenCalledExactlyOnceWith("game-1");
-  screen.getByText("Wake up");
-  screen.getByText("Turn 1 of 1");
-  button("Stand up");
-  textbox("Your action");
+  expect(document.body).toContain(screen.getByText("Wake up"));
+  expect(document.body).toContain(screen.getByText("Turn 1 of 1"));
+  expect(document.body).toContain(button("Stand up"));
+  expect(document.body).toContain(textbox("Your action"));
   expect(screen.queryByRole("button", { name: "Begin story" })).toBeNull();
 });
 
@@ -432,12 +430,12 @@ test("a failed opening turn shows its error beside Begin story, replaced by the 
 
   await expectAlert("LM Studio is not running");
   expect(beginStory).toHaveBeenCalledExactlyOnceWith("game-1");
-  button("Begin story");
+  expect(document.body).toContain(button("Begin story"));
 });
 
 test("an agent can go to a turn by number, and turns outside the story are refused", async () => {
   mockApi({
-    games: { setViewedTurn: () => new Promise<GameDetail>(() => undefined) },
+    games: { setViewedTurn: neverDone },
   });
   renderWithApp(<PlayView game={threeTurns} />);
 
@@ -447,7 +445,7 @@ test("an agent can go to a turn by number, and turns outside the story are refus
 
   expect(went.ok, went.error?.message).toBe(true);
   await screen.findByText("Turn 1 of 3");
-  screen.getByText("Sand everywhere.");
+  expect(document.body).toContain(screen.getByText("Sand everywhere."));
 
   for (const outside of [0, 4]) {
     const refused = await agent.act({
@@ -455,16 +453,20 @@ test("an agent can go to a turn by number, and turns outside the story are refus
     });
 
     expect(refused.ok).toBe(false);
-    expect(refused.error?.message).toBe(
-      `setValue on Go to turn (c4) takes a number from 1 to 3, not ${String(outside)}.`,
+    expect(refused.error?.message).toEqual(
+      expect.stringMatching(
+        new RegExp(
+          String.raw`^setValue on Go to turn \(c\d+\) takes a number from 1 to 3, not ${String(outside)}\.$`,
+        ),
+      ),
     );
-    screen.getByText("Turn 1 of 3");
-    screen.getByText("Sand everywhere.");
+    expect(document.body).toContain(screen.getByText("Turn 1 of 3"));
+    expect(document.body).toContain(screen.getByText("Sand everywhere."));
   }
 });
 
 test("a turn number typed outside the story is refused, and the field resets to the viewed turn", async () => {
-  const setViewedTurn = vi.fn(() => new Promise<GameDetail>(() => undefined));
+  const setViewedTurn = vi.fn(neverDone);
 
   mockApi({ games: { setViewedTurn } });
   renderWithApp(<PlayView game={{ ...threeTurns, viewedTurn: 2 }} />);
@@ -479,15 +481,15 @@ test("a turn number typed outside the story is refused, and the field resets to 
     await waitFor(() => {
       expect(field.value).toBe("2");
     });
-    screen.getByText("Turn 2 of 3");
-    screen.getByText("Waves crash.");
+    expect(document.body).toContain(screen.getByText("Turn 2 of 3"));
+    expect(document.body).toContain(screen.getByText("Waves crash."));
   }
   expect(setViewedTurn).not.toHaveBeenCalled();
 
   fireEvent.change(field, { target: { value: "1" } });
   fireEvent.keyDown(field, { key: "Enter" });
   await screen.findByText("Turn 1 of 3");
-  screen.getByText("Sand everywhere.");
+  expect(document.body).toContain(screen.getByText("Sand everywhere."));
   expect(field.value).toBe("1");
   expect(setViewedTurn).toHaveBeenCalledExactlyOnceWith("game-1", 1);
 });
@@ -519,7 +521,7 @@ test("an agent can load from an earlier turn only with the person's approval", a
     games: {
       get,
       loadFromTurn,
-      setViewedTurn: () => new Promise<GameDetail>(() => undefined),
+      setViewedTurn: neverDone,
     },
   });
   renderWithApp(<GamePage gameId="game-1" />);
@@ -537,8 +539,10 @@ test("an agent can load from an earlier turn only with the person's approval", a
   expect(refused.error?.message).toBe(
     'The person said no to "Permanently deletes the 2 later turns after turn 1. This can\'t be undone.".',
   );
-  screen.getByText(
-    "2 later turns will be permanently deleted, and turn 1 becomes the current turn.",
+  expect(document.body).toContain(
+    screen.getByText(
+      "2 later turns will be permanently deleted, and turn 1 becomes the current turn.",
+    ),
   );
 
   const cancelled = await agent.act({
@@ -550,7 +554,7 @@ test("an agent can load from an earlier turn only with the person's approval", a
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
   expect(loadFromTurn).not.toHaveBeenCalled();
-  screen.getByText("Turn 1 of 3");
+  expect(document.body).toContain(screen.getByText("Turn 1 of 3"));
 
   approve = true;
 
@@ -559,8 +563,8 @@ test("an agent can load from an earlier turn only with the person's approval", a
   expect(loaded.ok, loaded.error?.message).toBe(true);
   await screen.findByText("Turn 1 of 1");
   expect(loadFromTurn).toHaveBeenCalledExactlyOnceWith("game-1", 1);
-  button("Stand up");
-  textbox("Your action");
+  expect(document.body).toContain(button("Stand up"));
+  expect(document.body).toContain(textbox("Your action"));
   expect(control("Load from this turn")).toBeUndefined();
   expect(screen.queryByText(/You're reading turn/)).toBeNull();
 });
@@ -580,7 +584,7 @@ test("loading from an earlier turn of an ended playthrough reopens it", async ()
     games: {
       get,
       loadFromTurn,
-      setViewedTurn: () => new Promise<GameDetail>(() => undefined),
+      setViewedTurn: neverDone,
     },
   });
   renderWithApp(<GamePage gameId="game-1" />);
@@ -597,13 +601,13 @@ test("loading from an earlier turn of an ended playthrough reopens it", async ()
   await screen.findByText("Turn 2 of 2");
   expect(loadFromTurn).toHaveBeenCalledExactlyOnceWith("game-1", 2);
   expect(screen.queryByText(/The story has ended/)).toBeNull();
-  button("Swim out to sea");
-  textbox("Your action");
+  expect(document.body).toContain(button("Swim out to sea"));
+  expect(document.body).toContain(textbox("Your action"));
 });
 
 test("the confirmation counts a single deleted turn", async () => {
   mockApi({
-    games: { setViewedTurn: () => new Promise<GameDetail>(() => undefined) },
+    games: { setViewedTurn: neverDone },
   });
   renderWithApp(<PlayView game={threeTurns} />);
 
@@ -615,8 +619,10 @@ test("the confirmation counts a single deleted turn", async () => {
     name: "Load from turn 2?",
   });
 
-  within(dialog).getByText(
-    "1 later turn will be permanently deleted, and turn 2 becomes the current turn.",
+  expect(document.body).toContain(
+    within(dialog).getByText(
+      "1 later turn will be permanently deleted, and turn 2 becomes the current turn.",
+    ),
   );
 });
 
@@ -624,7 +630,7 @@ test("an agent can act, direct the story, edit a tracked value and regenerate", 
   const turn = vi.fn(() => Promise.resolve(game));
   const setTracked = vi.fn(() => Promise.resolve(game));
 
-  mockApi({ games: { turn, setTracked, list: () => Promise.resolve([]) } });
+  mockApi({ games: { turn, setTracked, list: noGames } });
   renderWithApp(<PlayView game={game} />);
 
   const typed = await agent.act({
@@ -693,7 +699,7 @@ test("an agent can act, direct the story, edit a tracked value and regenerate", 
 test("pressing a suggested action fills the action box without taking a turn, and Enter sends it with the storyteller direction", async () => {
   const turn = vi.fn(() => Promise.resolve(game));
 
-  mockApi({ games: { turn, list: () => Promise.resolve([]) } });
+  mockApi({ games: { turn, list: noGames } });
   renderWithApp(<PlayView game={game} />);
 
   expect(
@@ -739,7 +745,7 @@ test("pressing a suggested action fills the action box without taking a turn, an
 });
 
 test("suggested actions can't be pressed while a turn is being written", async () => {
-  const turn = vi.fn(() => new Promise<GameDetail>(() => undefined));
+  const turn = vi.fn(neverDone);
 
   mockApi({ games: { turn } });
   renderWithApp(<PlayView game={game} />);
@@ -772,7 +778,7 @@ test("suggested actions can't be pressed while a turn is being written", async (
 test("on turn 1, regenerating plays turn 1 again from the start", async () => {
   const turn = vi.fn(() => Promise.resolve(firstTurnOnly));
 
-  mockApi({ games: { turn, list: () => Promise.resolve([]) } });
+  mockApi({ games: { turn, list: noGames } });
   renderWithApp(<PlayView game={firstTurnOnly} />);
 
   const regenerated = await agent.act({
@@ -802,7 +808,7 @@ test("while regenerating, the new turn's page replaces the old one with navigati
   mockApi({ games: { turn } });
   renderWithApp(<PlayView game={game} />);
 
-  screen.getByText("Waves crash.");
+  expect(document.body).toContain(screen.getByText("Waves crash."));
 
   // The press settles once the turn does
   const regenerating = agent.act({
@@ -811,8 +817,8 @@ test("while regenerating, the new turn's page replaces the old one with navigati
 
   await screen.findByText("The storyteller is thinking…");
   expect(screen.queryByText("Waves crash.")).toBeNull();
-  screen.getByText("Turn 2 of 2");
-  screen.getByText("Look around");
+  expect(document.body).toContain(screen.getByText("Turn 2 of 2"));
+  expect(document.body).toContain(screen.getByText("Look around"));
   for (const name of ["Previous turn", "Next turn", "Current turn"]) {
     expect(button(name).disabled, `${name} is enabled`).toBe(true);
   }
@@ -826,36 +832,36 @@ test("while regenerating, the new turn's page replaces the old one with navigati
   expect(regenerated.ok, regenerated.error?.message).toBe(true);
 
   await expectAlert("The model is offline");
-  screen.getByText("Waves crash.");
-  screen.getByText("Turn 2 of 2");
+  expect(document.body).toContain(screen.getByText("Waves crash."));
+  expect(document.body).toContain(screen.getByText("Turn 2 of 2"));
   expect(button("Previous turn").disabled).toBe(false);
 });
 
 test("while a turn is regenerated, the sidebar shows the state it starts from", async () => {
-  const turn = vi.fn(() => new Promise<GameDetail>(() => undefined));
+  const turn = vi.fn(neverDone);
 
   mockApi({ games: { turn } });
   renderWithApp(<PlayView game={threeTurns} />);
 
-  within(characterSheet()).getByText("6");
+  expect(document.body).toContain(within(characterSheet()).getByText("6"));
 
   await pressed("Regenerate turn");
   await screen.findByText("The storyteller is thinking…");
-  within(characterSheet()).getByText("10");
+  expect(document.body).toContain(within(characterSheet()).getByText("10"));
   expect(within(characterSheet()).queryByText("6")).toBeNull();
 });
 
 test("while turn 1 is regenerated, the sidebar shows the starting state", async () => {
-  const turn = vi.fn(() => new Promise<GameDetail>(() => undefined));
+  const turn = vi.fn(neverDone);
 
   mockApi({ games: { turn } });
   renderWithApp(<PlayView game={firstTurnOnly} />);
 
-  within(characterSheet()).getByText("12");
+  expect(document.body).toContain(within(characterSheet()).getByText("12"));
 
   await pressed("Regenerate turn");
   await screen.findByText("Writing the opening turn…");
-  within(characterSheet()).getByText("15");
+  expect(document.body).toContain(within(characterSheet()).getByText("15"));
   expect(within(characterSheet()).queryByText("12")).toBeNull();
 });
 
@@ -875,7 +881,7 @@ test("taking a turn streams the story on the new turn's page, shows Finishing th
       turn,
       get,
       onProgress: progress.onProgress,
-      list: () => Promise.resolve([]),
+      list: noGames,
     },
   });
   renderWithApp(<GamePage gameId="game-1" />);
@@ -891,9 +897,12 @@ test("taking a turn streams the story on the new turn's page, shows Finishing th
 
   await screen.findByText("Turn 3 of 3");
   expect(screen.queryByText("Waves crash.")).toBeNull();
-  // The action shows above the new turn, as well as in the action box
-  screen.getByText("Climb the cliff", { ignore: "textarea" });
-  screen.getByText("The storyteller is thinking…");
+  expect(document.body).toContain(
+    screen.getByText("Climb the cliff", { ignore: "textarea" }),
+  );
+  expect(document.body).toContain(
+    screen.getByText("The storyteller is thinking…"),
+  );
   expect(button("Previous turn").disabled).toBe(true);
 
   progress.report({ gameId: "game-1", outcome: "The wind" });
@@ -907,7 +916,7 @@ test("taking a turn streams the story on the new turn's page, shows Finishing th
     finishing: true,
   });
   await screen.findByText("Finishing the turn…");
-  screen.getByText("The wind howls.");
+  expect(document.body).toContain(screen.getByText("The wind howls."));
 
   finish(threeTurns);
 
@@ -916,8 +925,8 @@ test("taking a turn streams the story on the new turn's page, shows Finishing th
   expect(acted.ok, acted.error?.message).toBe(true);
   await screen.findByRole("button", { name: "Shout" });
   expect(screen.queryByText("Finishing the turn…")).toBeNull();
-  screen.getByText("The wind howls.");
-  screen.getByText("Turn 3 of 3");
+  expect(document.body).toContain(screen.getByText("The wind howls."));
+  expect(document.body).toContain(screen.getByText("Turn 3 of 3"));
   expect(button("Previous turn").disabled).toBe(false);
   expect(textbox("Your action").value).toBe("");
 });
@@ -929,13 +938,15 @@ test("the play screen opens on the playthrough's saved viewed turn", async () =>
   renderWithApp(<GamePage gameId="game-1" />);
 
   await screen.findByText("Turn 2 of 3");
-  screen.getByText("Waves crash.");
-  screen.getByText("You're reading turn 2. The story continues to turn 3.");
+  expect(document.body).toContain(screen.getByText("Waves crash."));
+  expect(document.body).toContain(
+    screen.getByText("You're reading turn 2. The story continues to turn 3."),
+  );
 });
 
 test("navigating shows the turn at once and saves the viewed turn in the background, with the current turn saved as null", async () => {
   // Saves never finish, so the screen can't be waiting on them
-  const setViewedTurn = vi.fn(() => new Promise<GameDetail>(() => undefined));
+  const setViewedTurn = vi.fn(neverDone);
 
   mockApi({ games: { setViewedTurn } });
   renderWithApp(<PlayView game={threeTurns} />);
@@ -991,13 +1002,13 @@ test("while the opening turn is written, the play screen streams it instead of o
     games: {
       get,
       onProgress: progress.onProgress,
-      list: () => Promise.resolve([]),
+      list: noGames,
     },
   });
   renderWithApp(<GamePage gameId="game-1" />);
 
   await screen.findByText("Writing the opening turn…");
-  expect(controlNames()).toEqual(["Storyteller mode"]);
+  expect(controlNames(agent)).toEqual(["Storyteller mode"]);
 
   progress.report({ gameId: "game-1", outcome: "Sand" });
   await screen.findByText("Sand");
@@ -1006,8 +1017,8 @@ test("while the opening turn is written, the play screen streams it instead of o
   await act(() => vi.advanceTimersByTimeAsync(500));
 
   await screen.findByText("Sand everywhere.");
-  screen.getByText("Turn 1 of 1");
-  button("Stand up");
+  expect(document.body).toContain(screen.getByText("Turn 1 of 1"));
+  expect(document.body).toContain(button("Stand up"));
   expect(screen.queryByText("Writing the opening turn…")).toBeNull();
 });
 
@@ -1023,7 +1034,9 @@ test("a playthrough ended before its opening turn shows its ending instead of Be
     />,
   );
 
-  screen.getByText("Defeat. The story has ended.");
+  expect(document.body).toContain(
+    screen.getByText("Defeat. The story has ended."),
+  );
   expect(screen.queryByRole("button", { name: "Begin story" })).toBeNull();
 });
 

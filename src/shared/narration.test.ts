@@ -55,9 +55,12 @@ describe("splitNarration", () => {
       );
     });
 
-    it("treats text as finished unless told it is still being written", () => {
+    it("turns text still being written into the narration so far", () => {
       expect(story("")).toBe("");
       expect(story("You wake.\n\nThe la")).toBe("You wake.\n\nThe la");
+    });
+
+    it("treats text as finished unless told it is still being written", () => {
       expect(story("You wake.\nSecret no")).toBe("You wake.\n\nSecret no");
     });
   });

@@ -18,7 +18,6 @@ const playthrough = (overrides: Partial<GameSummary>): GameSummary => ({
   ...overrides,
 });
 
-// The last-played date as the card shows it, with its spaces as the text query sees them
 const lastPlayed = new Date(0)
   .toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
   .replace(/\s+/g, " ");
@@ -37,7 +36,9 @@ test("the Continue card says which turn is being read, or just the turn number o
   renderWithApp(<HomePage />);
 
   await screen.findByText(`Ann · Reading turn 4 of 9 · ${lastPlayed}`);
-  screen.getByText(`Bo · turn 9 · ${lastPlayed}`);
+  expect(document.body).toContain(
+    screen.getByText(`Bo · turn 9 · ${lastPlayed}`),
+  );
 });
 
 test("the Continue card says a playthrough with no turns is not started", async () => {

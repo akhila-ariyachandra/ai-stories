@@ -2,7 +2,7 @@ import { DEFAULT_SETTINGS, type Settings } from "@shared/game";
 import { screen, waitFor } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { expect, test, vi } from "vitest";
-import { mockApi, renderWithApp } from "../test/render";
+import { controlNames, mockApi, renderWithApp } from "../test/render";
 import { SettingsPage } from "./settings";
 
 const agent = createAgent();
@@ -19,15 +19,10 @@ test("an agent can find and change every setting", async () => {
     },
   });
   renderWithApp(<SettingsPage />);
-  await screen.findByText("LM Studio");
+  expect(document.body).toContain(await screen.findByText("LM Studio"));
   await screen.findByRole("combobox", { name: "Story model" });
 
-  expect(
-    agent
-      .snapshot()
-      .filter((entry) => !entry.offPage && entry.component !== "more")
-      .map((entry) => entry.label),
-  ).toEqual([
+  expect(controlNames(agent)).toEqual([
     "Server URL",
     "Refresh models",
     "Story model",

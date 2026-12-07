@@ -77,6 +77,8 @@ const reply = {
   ],
 };
 
+const anyId = expect.any(String) as string;
+
 const toldText = () => promptText(generator.requests[0]);
 
 beforeEach(() => {
@@ -139,7 +141,6 @@ describe("generateWorld", () => {
   it("saves the Characters as its Characters and the NPCs as its NPCs", async () => {
     const { id } = await generateWorld("A sinking harbour city");
     const { data } = getWorld(id);
-    const anyId = expect.any(String) as string;
     const visibleSkills = skills.map((skill) => ({ ...skill, hidden: false }));
 
     expect(data.characters).toEqual([
@@ -180,7 +181,7 @@ describe("generateWorld", () => {
       mainInstructions: "Keep the tide rising.",
       trackedItems: [
         {
-          id: expect.any(String) as string,
+          id: anyId,
           name: "Gold",
           varName: "gold_coins",
           description: "Coins you carry",

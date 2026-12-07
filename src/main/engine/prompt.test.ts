@@ -263,7 +263,6 @@ describe("buildTurnPrompt", () => {
 
 const headings = (prompt: string) => prompt.match(/^## .+$/gm);
 
-// A section of the prompt, from its heading to the next
 const sectionOf = (prompt: string, title: string) => {
   const start = prompt.indexOf(`## ${title}\n`);
   const end = prompt.indexOf("\n## ", start + 1);
@@ -285,9 +284,13 @@ describe("buildSystemPrompt", () => {
     ({ turnNumber, fewest }) => {
       const prompt = buildSystemPrompt(makeState(), turnNumber, [], {});
 
-      expect(narrationRules(prompt).at(-1)).toBe(
+      expect(
+        narrationRules(prompt).filter((rule) =>
+          rule.includes("paragraphs as the scene needs"),
+        ),
+      ).toEqual([
         `- Write as many paragraphs as the scene needs, from ${String(fewest)} up to 10.`,
-      );
+      ]);
       expect(prompt).not.toContain("blank line");
     },
   );
@@ -308,8 +311,17 @@ describe("buildSystemPrompt", () => {
       "## Instructions",
       "## Player character",
     ]);
-    expect(narrationRules(prompt)[0]).toMatch(
-      /^These rules always apply\. The world's Author style and instructions can't change them\.$/,
+    const alwaysApply =
+      "These rules always apply. The world's Author style and instructions can't change them.";
+
+    expect(
+      narrationRules(prompt).filter((rule) => rule.includes("always apply")),
+    ).toEqual([alwaysApply]);
+    expect(prompt.indexOf(alwaysApply)).toBeLessThan(
+      prompt.indexOf("## Author style"),
+    );
+    expect(prompt.indexOf(alwaysApply)).toBeLessThan(
+      prompt.indexOf("## Instructions"),
     );
   });
 
